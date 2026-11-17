@@ -53,6 +53,7 @@ public class RowHoverCursor extends AbstractCursor
 
     // start selecting rows
     m_view.setCursor( Cursors.ROWS_SELECT );
+    if ( !m_shift || m_control )
     {
       m_view.getSelection().select();
       int leftColumn = m_view.getColumnIndex( m_view.getHeaderWidth() );

@@ -108,20 +108,22 @@ public class SelectCursor extends AbstractCursor
 
   /************************************* checkColumnPosition *************************************/
   /**
-   * Calculates the column endpoint, limiting its upper bound to the last unhidden column. Whole-row
-   * gestures initially retain their existing column endpoint, then active horizontal edge-scrolling
-   * adjusts the result to the viewport edge.
+   * Calculates the column endpoint for cell and whole-column gestures, limiting its upper bound
+   * to the last unhidden column. Whole-row gestures retain their existing column endpoint,
+   * including during horizontal edge scrolling.
    *
-   * @return the endpoint's view column or an axis sentinel when no body column is resolved
+   * @return the existing endpoint for whole-row selection; otherwise the resolved view column
+   *         or an axis sentinel when no body column is resolved
    */
   private int checkColumnPosition()
   {
+    // keep the opposite extent open even while edge scrolling is active
+    if ( this == Cursors.ROWS_SELECT )
+      return m_selectCell.getColumn();
+
     // if mouse is beyond the table, limit to last visible column
     var axis = m_view.getColumnsAxis();
     int column = Math.min( axis.getLastVisible(), m_mouseCell.getColumn() );
-
-    // if selecting rows ignore mouse column
-    column = this == Cursors.ROWS_SELECT ? m_selectCell.getColumn() : column;
 
     // if animating to start or end, ensure selection edge is visible on view
     var animation = m_view.getHorizontalScrollBar().getAnimation();
@@ -141,20 +143,22 @@ public class SelectCursor extends AbstractCursor
 
   /************************************** checkRowPosition ***************************************/
   /**
-   * Calculates the row endpoint, limiting its upper bound to the last unhidden row. Whole-column
-   * gestures initially retain their existing row endpoint, then active vertical edge-scrolling
-   * adjusts the result to the viewport edge.
+   * Calculates the row endpoint for cell and whole-row gestures, limiting its upper bound
+   * to the last unhidden row. Whole-column gestures retain their existing row endpoint,
+   * including during vertical edge scrolling.
    *
-   * @return the endpoint's view row or an axis sentinel when no body row is resolved
+   * @return the existing endpoint for whole-column selection; otherwise the resolved view row
+   *         or an axis sentinel when no body row is resolved
    */
   private int checkRowPosition()
   {
+    // keep the opposite extent open even while edge scrolling is active
+    if ( this == Cursors.COLUMNS_SELECT )
+      return m_selectCell.getRow();
+
     // if mouse is beyond the table, limit to last visible row
     var rowAxis = m_view.getRowsAxis();
     int row = Math.min( rowAxis.getLastVisible(), m_mouseCell.getRow() );
-
-    // if selecting columns ignore mouse row
-    row = this == Cursors.COLUMNS_SELECT ? m_selectCell.getRow() : row;
 
     var animation = m_view.getVerticalScrollBar().getAnimation();
     if ( animation == Animation.TO_START )

@@ -174,6 +174,9 @@ public class KeyPressed implements EventHandler<KeyEvent>
     {
       m_view.getSelectCell().setPosition( m_view.getFocusCell() );
       m_view.getSelection().clear();
+
+      // retain the focus selection when a boundary move emits no position change
+      m_view.getSelection().select();
     }
   }
 

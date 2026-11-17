@@ -18,7 +18,6 @@
 
 package rjc.table.view.action;
 
-import rjc.table.Utils;
 import rjc.table.undo.commands.CommandSetNull;
 import rjc.table.view.TableView;
 import rjc.table.view.axis.TableAxis;
@@ -41,11 +40,15 @@ public class Content
 
     view.getSelection().getAreas().forEach( area ->
     {
-      // get selected area
-      int c1 = Utils.clamp( area[0], TableAxis.FIRSTCELL, maxC );
-      int r1 = Utils.clamp( area[1], TableAxis.FIRSTCELL, maxR );
-      int c2 = Utils.clamp( area[2], TableAxis.FIRSTCELL, maxC );
-      int r2 = Utils.clamp( area[3], TableAxis.FIRSTCELL, maxR );
+      // intersect the selected view area with the current table bounds
+      int c1 = Math.max( area[0], TableAxis.FIRSTCELL );
+      int r1 = Math.max( area[1], TableAxis.FIRSTCELL );
+      int c2 = Math.min( area[2], maxC );
+      int r2 = Math.min( area[3], maxR );
+
+      // discard empty intersections instead of moving disjoint areas onto a real cell
+      if ( c1 > c2 || r1 > r2 )
+        return;
 
       // generate list of selected visible indexes
       var columnIndexes = view.getColumnsAxis().getAllVisible( c1, c2 );
@@ -58,8 +61,10 @@ public class Content
         {
           cell.setIndex( view, col, row );
           cell.getValueVisual();
+
+          // check editor eligibility in view coordinates, but record data coordinates for undo
           if ( view.getCellEditor( cell ) != null )
-            command.add( col, row );
+            command.add( cell.getDataColumn(), cell.getDataRow() );
         }
     } );
 

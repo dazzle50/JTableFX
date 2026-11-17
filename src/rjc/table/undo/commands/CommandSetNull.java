@@ -30,17 +30,15 @@ import rjc.table.view.TableView;
 
 public class CommandSetNull implements IUndoCommand
 {
-  private TableData                m_data;        // table data model
-  private int                      m_columnCount; // used to hash column & row indexes
-  private HashMap<Integer, Object> m_oldValues;   // cells location and old value before setting to null
-  private String                   m_text;        // text describing command
+  private TableData             m_data;      // table data model
+  private HashMap<Long, Object> m_oldValues; // packed data-cell addresses and values before clearing
+  private String                m_text;      // text describing command
 
   /**************************************** constructor ******************************************/
   public CommandSetNull( TableView view )
   {
     // initialise private variables - after creating command use add() method populate old-values hash-map
     m_data = view.getData();
-    m_columnCount = m_data.getColumnCount();
     m_oldValues = new HashMap<>();
   }
 
@@ -48,13 +46,12 @@ public class CommandSetNull implements IUndoCommand
   @Override
   public void redo()
   {
-    // set value to null of selected cells
-    m_oldValues.keySet().forEach( hash ->
+    // clear saved data cells; setValue signals each accepted change
+    m_oldValues.keySet().forEach( address ->
     {
-      int col = hash % m_columnCount;
-      int row = hash / m_columnCount;
+      int col = (int) (long) address;
+      int row = (int) ( address >>> 32 );
       m_data.setValue( col, row, null );
-      m_data.signalCellChanged( col, row );
     } );
   }
 
@@ -62,13 +59,12 @@ public class CommandSetNull implements IUndoCommand
   @Override
   public void undo()
   {
-    // set deleted cells back to their original values
-    m_oldValues.forEach( ( hash, oldValue ) ->
+    // restore the deleted cells using their saved values
+    m_oldValues.forEach( ( address, oldValue ) ->
     {
-      int col = hash % m_columnCount;
-      int row = hash / m_columnCount;
+      int col = (int) (long) address;
+      int row = (int) ( address >>> 32 );
       m_data.setValue( col, row, oldValue );
-      m_data.signalCellChanged( col, row );
     } );
   }
 
@@ -97,9 +93,9 @@ public class CommandSetNull implements IUndoCommand
     Object oldValue = m_data.getValue( columnIndex, rowIndex );
     if ( oldValue != null && m_data.setValue( columnIndex, rowIndex, null ) == null )
     {
-      int hash = rowIndex * m_columnCount + columnIndex;
-      m_oldValues.put( hash, oldValue );
-      m_data.signalCellChanged( columnIndex, rowIndex );
+      // pack both indexes without the overflow
+      long address = ( (long) rowIndex << 32 ) | ( columnIndex & 0xffffffffL );
+      m_oldValues.put( address, oldValue );
       m_text = null;
     }
   }
