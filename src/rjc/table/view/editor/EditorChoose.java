@@ -44,7 +44,7 @@ public class EditorChoose extends AbstractCellEditor
    * empty display text. The array is copied, but its choice objects are shared.
    *
    * @param values selectable values
-   * @throws NullPointerException if {@code values} is null
+   * @throws NullPointerException     if {@code values} is null
    * @throws IllegalArgumentException if {@code values} is empty
    */
   public EditorChoose( Object[] values )

@@ -33,19 +33,25 @@ import javafx.scene.control.ContextMenu;
  * Default context menu for a {@link TableView}, providing optional items for hiding, showing,
  * filtering, sorting, inserting, and deleting rows and columns.
  *
- * <p>Optional items are enabled or disabled per view via the static {@link #enable},
+ * <p>
+ * Optional items are enabled or disabled per view via the static {@link #enable},
  * {@link #disable}, {@link #enableAll}, and {@link #disableAll} methods. A custom
  * {@link TableContextMenuBuilder} may be registered per view via {@link #setBuilder} to
- * override the default menu-construction behaviour.</p>
+ * override the default menu-construction behaviour.
+ * </p>
  *
- * <p>Enabled-item configuration uses weak view keys. Each view owns its custom builder, so a
- * builder referring to its view does not keep that view alive through a static registry.</p>
+ * <p>
+ * Enabled-item configuration uses weak view keys. Each view owns its custom builder, so a
+ * builder referring to its view does not keep that view alive through a static registry.
+ * </p>
  *
- * <p>Construction builds contents only; it does not prepare selection or show the popup. The normal
+ * <p>
+ * Construction builds contents only; it does not prepare selection or show the popup. The normal
  * {@link TableView#openContextMenu(javafx.scene.input.ContextMenuEvent)} entry point owns those
  * interactions. Configuration changes affect subsequent construction, not existing menu items.
  * Enabled items remain subject to model capabilities and the selected builder's implementation.
- * Use on the JavaFX Application Thread.</p>
+ * Use on the JavaFX Application Thread.
+ * </p>
  */
 public class TableContextMenu extends ContextMenu
 {
@@ -90,8 +96,10 @@ public class TableContextMenu extends ContextMenu
    * or resolve a keyboard target; use {@link #TableContextMenu(TableView, int, int)} when the target
    * has already been resolved independently of the pointer.
    *
-   * <p>If a custom {@link TableContextMenuBuilder} has been registered for the view via
-   * {@link #setBuilder}, that builder is used; otherwise the default builder is used.</p>
+   * <p>
+   * If a custom {@link TableContextMenuBuilder} has been registered for the view via
+   * {@link #setBuilder}, that builder is used; otherwise the default builder is used.
+   * </p>
    *
    * @param view the table view for which to construct the context menu
    * @throws IllegalStateException if the builder cannot classify the cached mouse coordinates
@@ -106,8 +114,8 @@ public class TableContextMenu extends ContextMenu
    * Constructs contents for explicit view coordinates through the view's configured builder, or
    * a fresh default builder if none is registered. Leaves selection and popup display unchanged.
    *
-   * @param view the view providing menu configuration and command targets
-   * @param viewRow the body row index or a {@link rjc.table.view.axis.TableAxis} region sentinel
+   * @param view       the view providing menu configuration and command targets
+   * @param viewRow    the body row index or a {@link rjc.table.view.axis.TableAxis} region sentinel
    * @param viewColumn the body column index or a {@link rjc.table.view.axis.TableAxis} region sentinel
    * @throws IllegalStateException if the builder cannot classify the supplied coordinate region
    */
@@ -150,9 +158,11 @@ public class TableContextMenu extends ContextMenu
   /**
    * Enables the specified optional menu items for the given table view.
    *
-   * <p>This method only has effect if a prior call to {@link #disable} or {@link #disableAll}
+   * <p>
+   * This method only has effect if a prior call to {@link #disable} or {@link #disableAll}
    * has established an explicit configuration for the view. If no such configuration exists
-   * (i.e. all items are already enabled by default), this call is a no-op.</p>
+   * (i.e. all items are already enabled by default), this call is a no-op.
+   * </p>
    *
    * @param view  the table view to configure
    * @param items the menu items to enable
@@ -184,8 +194,10 @@ public class TableContextMenu extends ContextMenu
   /**
    * Disables the specified optional menu items for the context menu for the given table view.
    *
-   * <p>If no explicit configuration exists for the view, one is created initialised with all
-   * items enabled, and then the specified items are removed.</p>
+   * <p>
+   * If no explicit configuration exists for the view, one is created initialised with all
+   * items enabled, and then the specified items are removed.
+   * </p>
    *
    * @param view  the table view to configure
    * @param items the menu items to disable

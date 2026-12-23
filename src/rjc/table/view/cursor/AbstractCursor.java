@@ -140,16 +140,22 @@ abstract public class AbstractCursor extends ImageCursor implements ITableViewCu
   /**************************************** checkScrollingY ****************************************/
   void checkScrollingY()
   {
-    // determine whether any vertical scrolling needed
-    TableScrollBar scrollbar = m_view.getVerticalScrollBar();
-    int header = m_view.getHeaderHeight();
-    int height = (int) m_view.getCanvas().getHeight();
+    // update edge scrolling for the current cursor position
+    checkScrollingY( m_view, m_y );
+  }
 
-    // update or stop view scrolling depending on mouse position
-    if ( m_y >= height && scrollbar.getValue() < scrollbar.getMax() )
-      scrollbar.scrollToEnd( m_y - height );
-    else if ( m_y < header && scrollbar.getValue() > 0.0 )
-      scrollbar.scrollToStart( header - m_y );
+  /**************************************** checkScrollingY ****************************************/
+  static void checkScrollingY( TableView view, int y )
+  {
+    // use the owning view and pointer position to update vertical edge scrolling
+    TableScrollBar scrollbar = view.getVerticalScrollBar();
+    int header = view.getHeaderHeight();
+    int height = (int) view.getCanvas().getHeight();
+
+    if ( y > height && scrollbar.getValue() < scrollbar.getMax() )
+      scrollbar.scrollToEnd( y - height );
+    else if ( y < header && scrollbar.getValue() > 0.0 )
+      scrollbar.scrollToStart( header - y );
     else
       scrollbar.stopAnimationStartEnd();
   }

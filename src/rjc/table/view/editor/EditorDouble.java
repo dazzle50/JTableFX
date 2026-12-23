@@ -81,11 +81,11 @@ public class EditorDouble extends AbstractCellEditor
    * Sets the decimal format and user-input digit limits without reformatting existing text.
    * Formatting uses root-locale symbols with grouping disabled.
    *
-   * @param format decimal format pattern
-   * @param maxIntegerDigits maximum integer digits, from 0 to 99 inclusive
+   * @param format            decimal format pattern
+   * @param maxIntegerDigits  maximum integer digits, from 0 to 99 inclusive
    * @param maxFractionDigits maximum fractional digits, from 0 to 8 inclusive
    * @throws IllegalArgumentException if a digit limit is outside its range or the pattern is malformed
-   * @throws NullPointerException if {@code format} is null
+   * @throws NullPointerException     if {@code format} is null
    */
   public void setFormat( String format, int maxIntegerDigits, int maxFractionDigits )
   {

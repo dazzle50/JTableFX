@@ -24,20 +24,24 @@ package rjc.table.undo;
 
 /**
  * Interface defining the contract for all undoable commands that can be executed and reversed
- * within the JTableFX undo/redo system. 
+ * within the JTableFX undo/redo system.
  * 
- * <p>Each command encapsulates both the forward operation (redo) and its
- * inverse operation (undo), maintaining the necessary state to support both directions. 
- * Commands are typically pushed onto an {@code UndoStack} where they can be 
+ * <p>
+ * Each command encapsulates both the forward operation (redo) and its
+ * inverse operation (undo), maintaining the necessary state to support both directions.
+ * Commands are typically pushed onto an {@code UndoStack} where they can be
  * undone, and redone as needed. The stack maintains the history of operations and manages
- * the current position within that history.</p>
+ * the current position within that history.
+ * </p>
  * 
- * <p><strong>Constructor Pattern:</strong> Command constructors normally attempt to perform
+ * <p>
+ * <strong>Constructor Pattern:</strong> Command constructors normally attempt to perform
  * the required action of the command during construction. This approach serves multiple purposes:
  * testing parameter validity, verifying system state compatibility, and confirming that the
  * desired change would result from the operation. This pre-execution enables the
  * {@link #isValid()} method to provide accurate indication based on the constructor's
- * success or failure.</p>
+ * success or failure.
+ * </p>
  */
 
 public interface IUndoCommand

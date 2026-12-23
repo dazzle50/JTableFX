@@ -36,7 +36,9 @@ import java.util.Objects;
  * Compact proleptic-Gregorian calendar date with an {@code int} epoch-day representation. All
  * arithmetic and calendar boundaries are checked; compact storage never wraps silently.
  *
- * <p>Instances are immutable, thread-safe, and ordered by epoch day.</p>
+ * <p>
+ * Instances are immutable, thread-safe, and ordered by epoch day.
+ * </p>
  */
 public final class Date implements Serializable, Comparable<Date>
 {
@@ -75,12 +77,12 @@ public final class Date implements Serializable, Comparable<Date>
   /**
    * Creates a validated proleptic-Gregorian date.
    *
-   * @param year proleptic year
+   * @param year  proleptic year
    * @param month month from 1 to 12
-   * @param day day of month
+   * @param day   day of month
    * @return the represented date
    * @throws java.time.DateTimeException if the calendar date is invalid
-   * @throws ArithmeticException if the date is outside compact storage
+   * @throws ArithmeticException         if the date is outside compact storage
    */
   public static Date of( int year, int month, int day )
   {
@@ -93,7 +95,7 @@ public final class Date implements Serializable, Comparable<Date>
    * @param localDate source date
    * @return the represented date
    * @throws NullPointerException if {@code localDate} is null
-   * @throws ArithmeticException if the date is outside compact storage
+   * @throws ArithmeticException  if the date is outside compact storage
    */
   public static Date of( LocalDate localDate )
   {
@@ -117,7 +119,7 @@ public final class Date implements Serializable, Comparable<Date>
    * @param clock source of the current instant and time zone
    * @return the clock's current local date
    * @throws NullPointerException if {@code clock} is null
-   * @throws ArithmeticException if the clock's date is outside compact storage
+   * @throws ArithmeticException  if the clock's date is outside compact storage
    */
   public static Date now( Clock clock )
   {
@@ -319,11 +321,11 @@ public final class Date implements Serializable, Comparable<Date>
   /**
    * Adds a locale-independent calendar interval with checked multiplication and storage.
    *
-   * @param amount number of intervals
+   * @param amount   number of intervals
    * @param interval calendar interval
    * @return adjusted date
    * @throws NullPointerException if {@code interval} is null, including for zero amount
-   * @throws ArithmeticException if arithmetic or compact storage overflows
+   * @throws ArithmeticException  if arithmetic or compact storage overflows
    */
   public Date plus( long amount, DateInterval interval )
   {
@@ -348,13 +350,15 @@ public final class Date implements Serializable, Comparable<Date>
    * and July. For example, {@code 2026-08-20.startOf(WEEK)} is {@code 2026-08-17} and
    * {@code 2026-08-20.startOf(QUARTER_YEAR)} is {@code 2026-07-01}.
    *
-   * <p>{@link DateInterval#DAY} and a date already at the start of its requested period return
-   * {@code this}.</p>
+   * <p>
+   * {@link DateInterval#DAY} and a date already at the start of its requested period return
+   * {@code this}.
+   * </p>
    *
    * @param interval calendar period whose start is required
    * @return the first date of the containing period, or {@code this} when already at that date
    * @throws NullPointerException if {@code interval} is null
-   * @throws ArithmeticException if the period starts before the compact date range
+   * @throws ArithmeticException  if the period starts before the compact date range
    */
   public Date startOf( DateInterval interval )
   {
@@ -370,14 +374,16 @@ public final class Date implements Serializable, Comparable<Date>
    * {@code 2026-08-20.endOf(WEEK)} is {@code 2026-08-23} and
    * {@code 2026-08-20.endOf(MONTH)} is {@code 2026-08-31}.
    *
-   * <p>This method returns the final date <em>within</em> the period, not the first date of the
+   * <p>
+   * This method returns the final date <em>within</em> the period, not the first date of the
    * following period. {@link DateInterval#DAY} and a date already at the end of its requested
-   * period return {@code this}.</p>
+   * period return {@code this}.
+   * </p>
    *
    * @param interval calendar period whose end is required
    * @return the last date of the containing period, or {@code this} when already at that date
    * @throws NullPointerException if {@code interval} is null
-   * @throws ArithmeticException if the period ends after the compact date range
+   * @throws ArithmeticException  if the period ends after the compact date range
    */
   public Date endOf( DateInterval interval )
   {
@@ -416,7 +422,7 @@ public final class Date implements Serializable, Comparable<Date>
    * Tests membership in an inclusive, non-wrapping range.
    *
    * @param start inclusive lower bound
-   * @param end inclusive upper bound
+   * @param end   inclusive upper bound
    * @return whether this date is within the bounds
    * @throws NullPointerException if either bound is null
    */
@@ -463,8 +469,8 @@ public final class Date implements Serializable, Comparable<Date>
    *
    * @param pattern formatting pattern
    * @return formatted text
-   * @throws NullPointerException if {@code pattern} is null
-   * @throws IllegalArgumentException if the pattern is invalid
+   * @throws NullPointerException        if {@code pattern} is null
+   * @throws IllegalArgumentException    if the pattern is invalid
    * @throws java.time.DateTimeException if formatting fails, including for an unsupported field
    */
   public String format( String pattern )
@@ -479,7 +485,7 @@ public final class Date implements Serializable, Comparable<Date>
    *
    * @param formatter formatter to use
    * @return formatted text
-   * @throws NullPointerException if {@code formatter} is null
+   * @throws NullPointerException        if {@code formatter} is null
    * @throws java.time.DateTimeException if formatting fails, including for an unsupported field
    */
   public String format( DateTimeFormatter formatter )
@@ -515,9 +521,9 @@ public final class Date implements Serializable, Comparable<Date>
    *
    * @param text text to parse
    * @return parsed date
-   * @throws NullPointerException if {@code text} is null
+   * @throws NullPointerException                    if {@code text} is null
    * @throws java.time.format.DateTimeParseException if the text cannot be parsed
-   * @throws ArithmeticException if relative arithmetic or compact storage overflows
+   * @throws ArithmeticException                     if relative arithmetic or compact storage overflows
    */
   public static Date parse( String text )
   {
@@ -529,13 +535,13 @@ public final class Date implements Serializable, Comparable<Date>
    * the same {@code U}, {@code UU}, and {@code UUU} half-year extension as
    * {@link #format(String)}.
    *
-   * @param text text to parse
+   * @param text    text to parse
    * @param pattern parsing pattern
    * @return parsed date
-   * @throws NullPointerException if either argument is null
-   * @throws IllegalArgumentException if the pattern is invalid
+   * @throws NullPointerException                    if either argument is null
+   * @throws IllegalArgumentException                if the pattern is invalid
    * @throws java.time.format.DateTimeParseException if the text cannot be parsed
-   * @throws ArithmeticException if the resolved date is outside compact storage
+   * @throws ArithmeticException                     if the resolved date is outside compact storage
    */
   public static Date parse( String text, String pattern )
   {

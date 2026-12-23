@@ -27,7 +27,8 @@ import rjc.table.signal.ObservableStatus;
 /**
  * Defines a contract for objects that maintain an observable status.
  * 
- * <p> Implementing classes must provide a mechanism to set and retrieve an
+ * <p>
+ * Implementing classes must provide a mechanism to set and retrieve an
  * {@link ObservableStatus} object, which typically represents the current
  * validation, error, warning, or informational state of a control or field.
  */

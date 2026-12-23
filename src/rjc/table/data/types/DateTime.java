@@ -37,7 +37,9 @@ import java.util.Objects;
  * and Java-time conversion normalize {@code D 24:00} to {@code D+1 00:00}; this local timeline is
  * not an instant and carries no time zone.
  *
- * <p>Instances are immutable and thread-safe.</p>
+ * <p>
+ * Instances are immutable and thread-safe.
+ * </p>
  */
 public final class DateTime implements Serializable, Comparable<DateTime>
 {
@@ -85,15 +87,15 @@ public final class DateTime implements Serializable, Comparable<DateTime>
   /**
    * Creates a second-precision date-time.
    *
-   * @param year proleptic year
-   * @param month month from 1 to 12
-   * @param day day of month
-   * @param hour hour from 0 through 24
+   * @param year   proleptic year
+   * @param month  month from 1 to 12
+   * @param day    day of month
+   * @param hour   hour from 0 through 24
    * @param minute minute from 0 to 59
    * @param second second from 0 to 59
    * @return represented date-time
    * @throws java.time.DateTimeException if any component combination is invalid
-   * @throws ArithmeticException if the date is outside compact storage
+   * @throws ArithmeticException         if the date is outside compact storage
    */
   public static DateTime of( int year, int month, int day, int hour, int minute, int second )
   {
@@ -103,16 +105,16 @@ public final class DateTime implements Serializable, Comparable<DateTime>
   /**
    * Creates a millisecond-precision date-time.
    *
-   * @param year proleptic year
-   * @param month month from 1 to 12
-   * @param day day of month
-   * @param hour hour from 0 through 24
-   * @param minute minute from 0 to 59
-   * @param second second from 0 to 59
+   * @param year        proleptic year
+   * @param month       month from 1 to 12
+   * @param day         day of month
+   * @param hour        hour from 0 through 24
+   * @param minute      minute from 0 to 59
+   * @param second      second from 0 to 59
    * @param millisecond millisecond from 0 to 999
    * @return represented date-time
    * @throws java.time.DateTimeException if any component combination is invalid
-   * @throws ArithmeticException if the date is outside compact storage
+   * @throws ArithmeticException         if the date is outside compact storage
    */
   public static DateTime of( int year, int month, int day, int hour, int minute, int second, int millisecond )
   {
@@ -125,7 +127,7 @@ public final class DateTime implements Serializable, Comparable<DateTime>
    * @param value source value
    * @return represented date-time
    * @throws NullPointerException if {@code value} is null
-   * @throws ArithmeticException if the date is outside compact storage
+   * @throws ArithmeticException  if the date is outside compact storage
    */
   public static DateTime of( LocalDateTime value )
   {
@@ -169,7 +171,7 @@ public final class DateTime implements Serializable, Comparable<DateTime>
    * @param clock source of the current instant and time zone
    * @return the clock's current local date-time
    * @throws NullPointerException if {@code clock} is null
-   * @throws ArithmeticException if the clock's date is outside compact storage
+   * @throws ArithmeticException  if the clock's date is outside compact storage
    */
   public static DateTime now( Clock clock )
   {
@@ -181,9 +183,9 @@ public final class DateTime implements Serializable, Comparable<DateTime>
    *
    * @param text text to parse
    * @return parsed date-time
-   * @throws NullPointerException if {@code text} is null
+   * @throws NullPointerException                    if {@code text} is null
    * @throws java.time.format.DateTimeParseException if parsing fails
-   * @throws ArithmeticException if relative arithmetic or compact storage overflows
+   * @throws ArithmeticException                     if relative arithmetic or compact storage overflows
    */
   public static DateTime parse( String text )
   {
@@ -413,11 +415,11 @@ public final class DateTime implements Serializable, Comparable<DateTime>
    * Adds either a calendar or fixed-duration interval. Calendar intervals use the stored date and
    * preserve the stored time notation; time intervals use {@link #plusMilliseconds(long)}.
    *
-   * @param amount number of intervals to add
+   * @param amount   number of intervals to add
    * @param interval calendar or fixed-duration interval
    * @return the adjusted value
    * @throws NullPointerException if {@code interval} is null, including for zero amount
-   * @throws ArithmeticException if arithmetic or compact storage overflows
+   * @throws ArithmeticException  if arithmetic or compact storage overflows
    */
   public DateTime plus( long amount, DateTimeInterval interval )
   {
@@ -442,24 +444,26 @@ public final class DateTime implements Serializable, Comparable<DateTime>
    * Returns the start boundary selected by a calendar period or fixed-duration time grid.
    *
    * <ul>
-   *   <li>For a {@link DateInterval}, returns {@code 00:00} on the first stored date of the
-   *       containing calendar period. The stored date is used without normalizing {@code 24:00};
-   *       therefore {@code 2026-08-20 24:00.startOf(DAY)} is
-   *       {@code 2026-08-20 00:00}, not {@code 2026-08-21 00:00}.</li>
-   *   <li>For a {@link TimeInterval}, preserves the stored date and returns the nearest aligned
-   *       time at or before the stored time. For example,
-   *       {@code 2026-08-20 10:37.startOf(HALF_HOUR)} is
-   *       {@code 2026-08-20 10:30}.</li>
+   * <li>For a {@link DateInterval}, returns {@code 00:00} on the first stored date of the
+   * containing calendar period. The stored date is used without normalizing {@code 24:00};
+   * therefore {@code 2026-08-20 24:00.startOf(DAY)} is
+   * {@code 2026-08-20 00:00}, not {@code 2026-08-21 00:00}.</li>
+   * <li>For a {@link TimeInterval}, preserves the stored date and returns the nearest aligned
+   * time at or before the stored time. For example,
+   * {@code 2026-08-20 10:37.startOf(HALF_HOUR)} is
+   * {@code 2026-08-20 10:30}.</li>
    * </ul>
    *
-   * <p>This method returns {@code this} when it already represents the selected boundary. Every
+   * <p>
+   * This method returns {@code this} when it already represents the selected boundary. Every
    * aligned time, including stored {@code 24:00}, is unchanged for a {@code TimeInterval}; for a
-   * {@code DateInterval}, both the first stored date and {@code 00:00} must match.</p>
+   * {@code DateInterval}, both the first stored date and {@code 00:00} must match.
+   * </p>
    *
    * @param interval calendar period or fixed-duration alignment grid
    * @return the selected start boundary, or {@code this} when already at that boundary
    * @throws NullPointerException if {@code interval} is null
-   * @throws ArithmeticException if a calendar-period start is outside compact date storage
+   * @throws ArithmeticException  if a calendar-period start is outside compact date storage
    */
   public DateTime startOf( DateTimeInterval interval )
   {
@@ -478,27 +482,29 @@ public final class DateTime implements Serializable, Comparable<DateTime>
    * Returns the end boundary selected by a calendar period or fixed-duration time grid.
    *
    * <ul>
-   *   <li>For a {@link DateInterval}, returns explicit {@code 24:00} on the last stored date of the
-   *       containing calendar period. The stored date is used without normalization; for example,
-   *       {@code 2026-08-20 10:37.endOf(MONTH)} is
-   *       {@code 2026-08-31 24:00}, and {@code endOf(DAY)} is
-   *       {@code 2026-08-20 24:00}.</li>
-   *   <li>For a {@link TimeInterval}, preserves the stored date and returns the nearest aligned
-   *       time at or after the stored time. For example,
-   *       {@code 2026-08-20 10:37.endOf(HALF_HOUR)} is
-   *       {@code 2026-08-20 11:00}.</li>
+   * <li>For a {@link DateInterval}, returns explicit {@code 24:00} on the last stored date of the
+   * containing calendar period. The stored date is used without normalization; for example,
+   * {@code 2026-08-20 10:37.endOf(MONTH)} is
+   * {@code 2026-08-31 24:00}, and {@code endOf(DAY)} is
+   * {@code 2026-08-20 24:00}.</li>
+   * <li>For a {@link TimeInterval}, preserves the stored date and returns the nearest aligned
+   * time at or after the stored time. For example,
+   * {@code 2026-08-20 10:37.endOf(HALF_HOUR)} is
+   * {@code 2026-08-20 11:00}.</li>
    * </ul>
    *
-   * <p>This method returns {@code this} when it already represents the selected boundary. Every
+   * <p>
+   * This method returns {@code this} when it already represents the selected boundary. Every
    * aligned time, including stored {@code 24:00}, is unchanged for a {@code TimeInterval}; for a
    * {@code DateInterval}, both the last stored date and {@code 24:00} must match. A calendar result
    * deliberately retains the ending {@code 24:00} notation rather than normalizing it to the next
-   * date at {@code 00:00}.</p>
+   * date at {@code 00:00}.
+   * </p>
    *
    * @param interval calendar period or fixed-duration alignment grid
    * @return the selected end boundary, or {@code this} when already at that boundary
    * @throws NullPointerException if {@code interval} is null
-   * @throws ArithmeticException if a calendar-period end is outside compact date storage
+   * @throws ArithmeticException  if a calendar-period end is outside compact date storage
    */
   public DateTime endOf( DateTimeInterval interval )
   {
@@ -543,7 +549,7 @@ public final class DateTime implements Serializable, Comparable<DateTime>
    * Tests membership in an inclusive, non-wrapping stored-value range.
    *
    * @param start inclusive lower bound
-   * @param end inclusive upper bound
+   * @param end   inclusive upper bound
    * @return whether this value is within the bounds
    * @throws NullPointerException if either bound is null
    */
@@ -603,8 +609,8 @@ public final class DateTime implements Serializable, Comparable<DateTime>
    *
    * @param pattern formatting pattern
    * @return formatted text
-   * @throws NullPointerException if {@code pattern} is null
-   * @throws IllegalArgumentException if the pattern is invalid
+   * @throws NullPointerException        if {@code pattern} is null
+   * @throws IllegalArgumentException    if the pattern is invalid
    * @throws java.time.DateTimeException if formatting fails, including for an unsupported field
    */
   public String format( String pattern )
@@ -619,7 +625,7 @@ public final class DateTime implements Serializable, Comparable<DateTime>
    *
    * @param formatter formatter to use
    * @return formatted text
-   * @throws NullPointerException if {@code formatter} is null
+   * @throws NullPointerException        if {@code formatter} is null
    * @throws java.time.DateTimeException if formatting fails, including for an unsupported field
    */
   public String format( DateTimeFormatter formatter )
@@ -635,8 +641,8 @@ public final class DateTime implements Serializable, Comparable<DateTime>
    * @param datePattern date formatting pattern
    * @param timePattern time formatting pattern
    * @return combined formatted text
-   * @throws NullPointerException if either pattern is null
-   * @throws IllegalArgumentException if either pattern is invalid
+   * @throws NullPointerException        if either pattern is null
+   * @throws IllegalArgumentException    if either pattern is invalid
    * @throws java.time.DateTimeException if formatting fails, including for an unsupported field
    */
   public String format( String datePattern, String timePattern )
@@ -649,11 +655,11 @@ public final class DateTime implements Serializable, Comparable<DateTime>
    * uses the current default locale and supports the half-year extension described by
    * {@link Date#format(String)}.
    *
-   * @param datePattern date formatting pattern
+   * @param datePattern    date formatting pattern
    * @param timeComponents requested time component count
    * @return combined formatted text
-   * @throws NullPointerException if {@code datePattern} is null
-   * @throws IllegalArgumentException if {@code datePattern} is invalid
+   * @throws NullPointerException        if {@code datePattern} is null
+   * @throws IllegalArgumentException    if {@code datePattern} is invalid
    * @throws java.time.DateTimeException if formatting fails, including for an unsupported field
    */
   public String format( String datePattern, int timeComponents )

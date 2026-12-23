@@ -66,7 +66,7 @@ public class EditableTableRow
   /**
    * Constructs a row populated with sample data derived from the given row index.
    *
-   * @param id  zero-based row index used to seed the initial field values
+   * @param id zero-based row index used to seed the initial field values
    */
   public EditableTableRow( int id )
   {
@@ -85,7 +85,7 @@ public class EditableTableRow
   /**
    * Returns the value stored in the specified column for this row.
    *
-   * @param dataColumn  zero-based column index, mapped via {@link #COLUMN_CACHE}
+   * @param dataColumn zero-based column index, mapped via {@link #COLUMN_CACHE}
    * @return the column value; may be {@code null} for uninitialised fields
    */
   public Object getValue( int dataColumn )
@@ -108,9 +108,9 @@ public class EditableTableRow
   /**
    * Validates, and optionally commits, a new value for the specified column.
    *
-   * @param dataColumn  zero-based column index, mapped via {@link #COLUMN_CACHE}
-   * @param newValue    the candidate value; may be {@code null} where permitted
-   * @param commit      {@code true} to apply the value; {@code false} to validate only
+   * @param dataColumn zero-based column index, mapped via {@link #COLUMN_CACHE}
+   * @param newValue   the candidate value; may be {@code null} where permitted
+   * @param commit     {@code true} to apply the value; {@code false} to validate only
    * @return {@code null} on success, or an error message if the value is invalid or read-only
    */
   public String setValue( int dataColumn, Object newValue, boolean commit )

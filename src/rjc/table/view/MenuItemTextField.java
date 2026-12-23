@@ -77,7 +77,7 @@ public class MenuItemTextField extends CustomMenuItem
    * Note: call this method after all menu items have been created and initial layout calculated.
    * 
    * @param textFill the colour to apply to all labels
-   * @param items the menu items to align
+   * @param items    the menu items to align
    */
   public static void align( Paint textFill, MenuItemTextField... items )
   {

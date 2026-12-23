@@ -69,7 +69,7 @@ public class CommandDeleteIndexes implements IUndoCommand
    * Creates and immediately executes a delete command for the specified data-indexes.
    * <p>
    * Indexes are grouped into contiguous runs, and deleted from highest to lowest to preserve
-   * index validity throughout the operation.  Axis nominal sizes are captured and shifted in
+   * index validity throughout the operation. Axis nominal sizes are captured and shifted in
    * lock-step with each data deletion so that custom column/row sizes remain correctly aligned
    * after the operation and after undo.
    *

@@ -51,7 +51,7 @@ public interface ISignal
      * Also sends signal to laterListeners using JavaFX Platform.runLater().
      * 
      * @param signaller the signal sender
-     * @param objects message parameters to send to listeners
+     * @param objects   message parameters to send to listeners
      */
     final private static void signal( ISignal signaller, Object[] objects )
     {
@@ -70,7 +70,7 @@ public interface ISignal
      * Sends delayed signal using Platform.runLater to all registered listeners.
      * 
      * @param signaller the signal sender
-     * @param objects message parameters to send to listeners
+     * @param objects   message parameters to send to listeners
      */
     final private static void signalLater( ISignal signaller, Object[] objects )
     {
@@ -83,7 +83,7 @@ public interface ISignal
      * Registers an immediate listener for the specified signal sender.
      * 
      * @param signaller the signal sender to listen to
-     * @param listener the listener to register
+     * @param listener  the listener to register
      */
     final private static void addListener( ISignal signaller, IListener listener )
     {
@@ -103,7 +103,7 @@ public interface ISignal
      * Registers a delayed listener that receives signals via Platform.runLater.
      * 
      * @param signaller the signal sender to listen to
-     * @param listener the listener to register for delayed delivery
+     * @param listener  the listener to register for delayed delivery
      */
     final private static void addLaterListener( ISignal signaller, IListener listener )
     {
@@ -124,7 +124,7 @@ public interface ISignal
      * Safe to call even if listener is not registered - no action taken.
      * 
      * @param signaller the signal sender to remove listener from
-     * @param listener the listener to unregister
+     * @param listener  the listener to unregister
      */
     final private static void removeListener( ISignal signaller, IListener listener )
     {

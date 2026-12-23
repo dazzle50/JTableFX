@@ -39,14 +39,15 @@ import rjc.table.data.TableData;
  * the outer key is <em>weak</em>, and the inner key is an integer <em>index</em>.
  * The type parameter {@code K} deliberately avoids coupling to any specific owner
  * type, allowing use with {@link TableView}, {@link TableData}, or any future owner:
+ * 
  * <pre>
- *   // Sort.java
- *   public static final WeakSortMap&lt;TableView, SortType&gt; columnSort = new WeakSortMap&lt;&gt;();
- *   public static final WeakSortMap&lt;TableView, SortType&gt; rowSort    = new WeakSortMap&lt;&gt;();
+ * // Sort.java
+ * public static final WeakSortMap&lt;TableView, SortType&gt; columnSort = new WeakSortMap&lt;&gt;();
+ * public static final WeakSortMap&lt;TableView, SortType&gt; rowSort = new WeakSortMap&lt;&gt;();
  *
- *   // call-site — no static wrapper methods needed
- *   Sort.columnSort.put( view, dataColumn, SortType.ASCENDING );
- *   Sort.columnSort.get( view, dataColumn, SortType.NOTSORTED );
+ * // call-site — no static wrapper methods needed
+ * Sort.columnSort.put( view, dataColumn, SortType.ASCENDING );
+ * Sort.columnSort.get( view, dataColumn, SortType.NOTSORTED );
  * </pre>
  *
  * @param <K> the owner key type (held via weak reference)

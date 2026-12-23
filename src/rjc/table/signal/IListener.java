@@ -37,7 +37,7 @@ public interface IListener
    * This method is called when a signal is emitted by an ISignal implementation.
    * 
    * @param sender the signal sender that emitted this signal
-   * @param msg variable number of message objects providing signal context and data
+   * @param msg    variable number of message objects providing signal context and data
    */
   void slot( ISignal sender, Object... msg ); // message is array of objects
 

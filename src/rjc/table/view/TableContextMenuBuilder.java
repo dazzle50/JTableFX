@@ -45,14 +45,18 @@ import rjc.table.view.axis.TableAxis;
  * methods support subclass customisation. Default body and corner regions add no items; headers
  * offer configured sort, filter, visibility and structural actions, and trailing space offers append.
  *
- * <p>The builder keeps mutable working state for the current build. Default callbacks capture their
+ * <p>
+ * The builder keeps mutable working state for the current build. Default callbacks capture their
  * own view, trigger coordinates and menu so later reuse cannot retarget existing items. Subclasses
  * installing deferred callbacks should likewise capture request-specific state. Selection and model
  * targets are resolved by the action when it runs; targeted callbacks first require their captured
- * row/column to remain valid and unhidden.</p>
+ * row/column to remain valid and unhidden.
+ * </p>
  *
- * <p>Configuration and model-capability checks determine which items are added. This class neither
- * prepares selection nor shows a popup. Use sequentially on the JavaFX Application Thread.</p>
+ * <p>
+ * Configuration and model-capability checks determine which items are added. This class neither
+ * prepares selection nor shows a popup. Use sequentially on the JavaFX Application Thread.
+ * </p>
  */
 public class TableContextMenuBuilder
 {
@@ -68,11 +72,13 @@ public class TableContextMenuBuilder
    * coordinates select the corner. Otherwise a header plus a body index selects that header,
    * and two body indexes select the body.
    *
-   * <p>Does not clear existing menu items, change selection, show the popup or validate coordinates
-   * against current axis counts. Region and item hooks use this build's working state.</p>
+   * <p>
+   * Does not clear existing menu items, change selection, show the popup or validate coordinates
+   * against current axis counts. Region and item hooks use this build's working state.
+   * </p>
    *
-   * @param menu the non-null menu to populate
-   * @param view the non-null view supplying configuration, data and action targets
+   * @param menu       the non-null menu to populate
+   * @param view       the non-null view supplying configuration, data and action targets
    * @param triggerRow the row view index or header/trailing-space sentinel
    * @param triggerCol the column view index or header/trailing-space sentinel
    * @return the region hook's result; default hooks return the supplied menu

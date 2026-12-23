@@ -127,7 +127,7 @@ public class NumberSpinField extends ButtonField implements ISignal
    * @param maxFractionDigits maximum digits after the decimal point, from 0 to 8 inclusive
    * @throws IllegalArgumentException if either digit limit is outside its range or the format
    *                                  pattern is malformed
-   * @throws NullPointerException if {@code format} is null
+   * @throws NullPointerException     if {@code format} is null
    */
   public void setFormat( String format, int maxIntegerDigits, int maxFractionDigits )
   {

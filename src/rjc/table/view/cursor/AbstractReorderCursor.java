@@ -31,6 +31,7 @@ import rjc.table.undo.IUndoCommand;
 import rjc.table.undo.commands.CommandReorderData;
 import rjc.table.undo.commands.CommandReorderView;
 import rjc.table.view.Colours;
+import rjc.table.view.TableView;
 import rjc.table.view.axis.TableAxis;
 
 /*************************************************************************************************/
@@ -39,10 +40,10 @@ import rjc.table.view.axis.TableAxis;
 
 abstract public class AbstractReorderCursor extends AbstractCursor
 {
-  private static final int  LINE_WIDTH = 5;
-  private static Line       m_line;
-  private static HashSetInt m_selected;    // columns or rows to be moved
-  private static int        m_pos;         // column or row axis position for reordering
+  private static final int LINE_WIDTH = 5;
+  protected final Line     m_line;        // insertion marker for this reorder cursor
+  private HashSetInt       m_selected;    // columns or rows to be moved
+  private int              m_pos;         // column or row axis position for reordering
 
   /**************************************** constructor ******************************************/
   public AbstractReorderCursor( String imageFile, int xHotspot, int yHotspot )
@@ -79,10 +80,8 @@ abstract public class AbstractReorderCursor extends AbstractCursor
   /**************************************** startVertical ****************************************/
   protected void startVertical()
   {
-    // prepare line length
-    m_line.setStartX( 0.0 );
-    m_line.setEndX( Math.min( m_view.getCanvas().getWidth(), m_view.getTableWidth() ) );
-
+    // prepare the marker and capture the rows to reorder
+    prepareVerticalMarker( m_view );
     m_selected = m_view.getSelection().getSelectedRows();
     if ( m_selected == null || m_view.getSelection().areAllVisibleRowsSelected() )
       return; // cannot reorder all rows
@@ -93,6 +92,14 @@ abstract public class AbstractReorderCursor extends AbstractCursor
     // start reordering
     m_view.add( m_line );
     dragVertical( m_y );
+  }
+
+  /************************************ prepareVerticalMarker ************************************/
+  protected void prepareVerticalMarker( TableView view )
+  {
+    // extend the marker across the visible table width
+    m_line.setStartX( 0.0 );
+    m_line.setEndX( Math.min( view.getCanvas().getWidth(), view.getTableWidth() ) );
   }
 
   /*************************************** dragHorizontal ****************************************/

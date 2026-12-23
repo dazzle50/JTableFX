@@ -29,9 +29,11 @@ import rjc.table.view.TableView;
  * Observable table-view cell position with helper methods for navigating through visible rows and
  * columns.
  *
- * <p>The stored column and row are view indices for the associated {@link TableView}. Navigation
+ * <p>
+ * The stored column and row are view indices for the associated {@link TableView}. Navigation
  * methods use the table view's row and column axes, so hidden rows and columns are skipped where
- * appropriate.</p>
+ * appropriate.
+ * </p>
  */
 public class ViewPosition extends ObservablePosition
 {
@@ -53,8 +55,10 @@ public class ViewPosition extends ObservablePosition
   /**
    * Returns the data value for the current view position.
    *
-   * <p>The current view column and row are mapped through the table view's axes before the value is
-   * requested from the data model.</p>
+   * <p>
+   * The current view column and row are mapped through the table view's axes before the value is
+   * requested from the data model.
+   * </p>
    *
    * @return the data-model value at the current position
    */
@@ -82,8 +86,10 @@ public class ViewPosition extends ObservablePosition
   /**
    * Moves this position to visible column and row indices.
    *
-   * <p>If either current index is hidden, the table view's axes choose the nearest visible index
-   * according to their visibility rules.</p>
+   * <p>
+   * If either current index is hidden, the table view's axes choose the nearest visible index
+   * according to their visibility rules.
+   * </p>
    */
   public void moveToVisible()
   {
@@ -97,7 +103,9 @@ public class ViewPosition extends ObservablePosition
   /**
    * Moves this position to the next visible column to the right.
    *
-   * <p>The row is normalised to a visible row before the new position is stored.</p>
+   * <p>
+   * The row is normalised to a visible row before the new position is stored.
+   * </p>
    */
   public void moveRight()
   {
@@ -111,7 +119,9 @@ public class ViewPosition extends ObservablePosition
   /**
    * Moves this position to the right-most visible column.
    *
-   * <p>The row is normalised to a visible row before the new position is stored.</p>
+   * <p>
+   * The row is normalised to a visible row before the new position is stored.
+   * </p>
    */
   public void moveRightEdge()
   {
@@ -125,7 +135,9 @@ public class ViewPosition extends ObservablePosition
   /**
    * Moves this position to the previous visible column to the left.
    *
-   * <p>The row is normalised to a visible row before the new position is stored.</p>
+   * <p>
+   * The row is normalised to a visible row before the new position is stored.
+   * </p>
    */
   public void moveLeft()
   {
@@ -139,7 +151,9 @@ public class ViewPosition extends ObservablePosition
   /**
    * Moves this position to the left-most visible column.
    *
-   * <p>The row is normalised to a visible row before the new position is stored.</p>
+   * <p>
+   * The row is normalised to a visible row before the new position is stored.
+   * </p>
    */
   public void moveLeftEdge()
   {
@@ -153,7 +167,9 @@ public class ViewPosition extends ObservablePosition
   /**
    * Moves this position to the previous visible row above the current row.
    *
-   * <p>The column is normalised to a visible column before the new position is stored.</p>
+   * <p>
+   * The column is normalised to a visible column before the new position is stored.
+   * </p>
    */
   public void moveUp()
   {
@@ -167,7 +183,9 @@ public class ViewPosition extends ObservablePosition
   /**
    * Moves this position to the top-most visible row.
    *
-   * <p>The column is normalised to a visible column before the new position is stored.</p>
+   * <p>
+   * The column is normalised to a visible column before the new position is stored.
+   * </p>
    */
   public void moveTop()
   {
@@ -181,7 +199,9 @@ public class ViewPosition extends ObservablePosition
   /**
    * Moves this position to the next visible row below the current row.
    *
-   * <p>The column is normalised to a visible column before the new position is stored.</p>
+   * <p>
+   * The column is normalised to a visible column before the new position is stored.
+   * </p>
    */
   public void moveDown()
   {
@@ -195,7 +215,9 @@ public class ViewPosition extends ObservablePosition
   /**
    * Moves this position to the bottom-most visible row.
    *
-   * <p>The column is normalised to a visible column before the new position is stored.</p>
+   * <p>
+   * The column is normalised to a visible column before the new position is stored.
+   * </p>
    */
   public void moveBottom()
   {

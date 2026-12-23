@@ -37,12 +37,12 @@ import rjc.table.view.cell.ViewPosition;
  * <p>
  * This class owns and connects:
  * <ul>
- *   <li>{@link TableAxis} for rows and columns</li>
- *   <li>{@link TableCanvas} for rendering</li>
- *   <li>Horizontal and vertical {@link TableScrollBar}</li>
- *   <li>{@link CellSelection} model</li>
- *   <li>Observable positions (mouse, focus, anchor)</li>
- *   <li>Zoom, undo stack, and status</li>
+ * <li>{@link TableAxis} for rows and columns</li>
+ * <li>{@link TableCanvas} for rendering</li>
+ * <li>Horizontal and vertical {@link TableScrollBar}</li>
+ * <li>{@link CellSelection} model</li>
+ * <li>Observable positions (mouse, focus, anchor)</li>
+ * <li>Zoom, undo stack, and status</li>
  * </ul>
  * <p>
  * It handles layout, coordinate translation, scrollbar visibility, and basic dimension queries.

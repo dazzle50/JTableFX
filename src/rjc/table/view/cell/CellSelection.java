@@ -37,19 +37,25 @@ import rjc.table.view.axis.TableAxis;
  * coordinates. Areas may overlap, be non-contiguous, or use {@link TableAxis#AFTER} as an open-ended
  * bound. Adding an area does not merge or replace existing areas.
  *
- * <p>Whole-row and whole-column queries combine coverage from all rectangles. Here, visible means
+ * <p>
+ * Whole-row and whole-column queries combine coverage from all rectangles. Here, visible means
  * unhidden in the relevant axis, including indexes outside the viewport. Opposite-axis hidden
  * cells do not interrupt coverage; a hidden target row or column retains its own selection
- * membership. Empty opposite axes and axes with no visible cells never establish full coverage.</p>
+ * membership. Empty opposite axes and axes with no visible cells never establish full coverage.
+ * </p>
  *
- * <p>Selected-index queries return a set, or {@code null} only when every actual index of that axis
+ * <p>
+ * Selected-index queries return a set, or {@code null} only when every actual index of that axis
  * is selected, including hidden members. Keyboard classification examines selected visible cells
  * separately, so whole visible-table coverage does not implicitly select additional hidden
- * indexes.</p>
+ * indexes.
+ * </p>
  *
- * <p>Selection operations signal the current number of stored areas through {@link ISignal}, even
+ * <p>
+ * Selection operations signal the current number of stored areas through {@link ISignal}, even
  * when visible coverage is unchanged. Unless stated otherwise, they preserve the view's focus and
- * select-cell positions. Use this mutable model on the JavaFX Application Thread.</p>
+ * select-cell positions. Use this mutable model on the JavaFX Application Thread.
+ * </p>
  */
 public class CellSelection implements ISignal
 {
@@ -94,7 +100,9 @@ public class CellSelection implements ISignal
    * {@code (TableAxis.AFTER, TableAxis.AFTER)}, including hidden indexes. Signals the new area before
    * setting focus to {@code (0, 0)} and the select cell to the open-ended corner.
    *
-   * <p>These are logical positions: they are not adjusted for empty axes or hidden first indexes.</p>
+   * <p>
+   * These are logical positions: they are not adjusted for empty axes or hidden first indexes.
+   * </p>
    */
   public void selectAll()
   {
@@ -236,9 +244,11 @@ public class CellSelection implements ISignal
    * Replaces the bounds of the last area using the current focus and select-cell positions, then
    * signals the area count. If no area exists, first creates one through {@link #select()}.
    *
-   * <p>If the select cell is at or beyond an axis's body count, the area's starting coordinate on
+   * <p>
+   * If the select cell is at or beyond an axis's body count, the area's starting coordinate on
    * that axis uses zero instead of the focus coordinate. This establishes whole-row/column bounds
-   * without moving the actual focus or select cell. Earlier areas remain unchanged.</p>
+   * without moving the actual focus or select cell. Earlier areas remain unchanged.
+   * </p>
    */
   public void update()
   {
@@ -358,9 +368,11 @@ public class CellSelection implements ISignal
    * Returns valid column view indexes whose combined selection areas cover every visible row,
    * including hidden columns that satisfy that coverage. Hidden rows do not interrupt coverage.
    *
-   * <p>Returns {@code null} only when every actual column index is included. Selecting all visible
+   * <p>
+   * Returns {@code null} only when every actual column index is included. Selecting all visible
    * columns alone does not add unselected hidden columns. An empty column axis or a row axis with
-   * no visible rows produces an empty set.</p>
+   * no visible rows produces an empty set.
+   * </p>
    *
    * @return a new set of fully selected column indexes, or {@code null} for all actual columns
    */
@@ -387,9 +399,11 @@ public class CellSelection implements ISignal
    * Returns valid row view indexes whose combined selection areas cover every visible column,
    * including hidden rows that satisfy that coverage. Hidden columns do not interrupt coverage.
    *
-   * <p>Returns {@code null} only when every actual row index is included. Selecting all visible rows
+   * <p>
+   * Returns {@code null} only when every actual row index is included. Selecting all visible rows
    * alone does not add unselected hidden rows. An empty row axis or a column axis with no visible
-   * columns produces an empty set.</p>
+   * columns produces an empty set.
+   * </p>
    *
    * @return a new set of fully selected row indexes, or {@code null} for all actual rows
    */
@@ -431,8 +445,10 @@ public class CellSelection implements ISignal
    * Overlapping or redundant rectangles and selection confined to hidden cells do not alter the
    * visible classification.
    *
-   * <p>Whole visible-table coverage makes both this method and {@link #areOnlyColumnsSelected()}
-   * return true. Callers choosing an exclusive menu region must handle that case separately.</p>
+   * <p>
+   * Whole visible-table coverage makes both this method and {@link #areOnlyColumnsSelected()}
+   * return true. Callers choosing an exclusive menu region must handle that case separately.
+   * </p>
    *
    * @return true for a nonempty visible selection consisting of whole rows, including the whole table
    */
@@ -448,8 +464,10 @@ public class CellSelection implements ISignal
    * Overlapping or redundant rectangles and selection confined to hidden cells do not alter the
    * visible classification.
    *
-   * <p>Whole visible-table coverage makes both this method and {@link #areOnlyRowsSelected()} return
-   * true. Callers choosing an exclusive menu region must handle that case separately.</p>
+   * <p>
+   * Whole visible-table coverage makes both this method and {@link #areOnlyRowsSelected()} return
+   * true. Callers choosing an exclusive menu region must handle that case separately.
+   * </p>
    *
    * @return true for a nonempty visible selection consisting of whole columns, including the whole table
    */
@@ -464,7 +482,7 @@ public class CellSelection implements ISignal
    * their union against all visible indexes on that opposite axis. The target index may be hidden.
    *
    * @param columns true for a target column; false for a target row
-   * @param index the body view index to test
+   * @param index   the body view index to test
    * @return true for a valid index with complete nonempty visible opposite-axis coverage
    */
   private boolean isIndexSelected( boolean columns, int index )
@@ -615,10 +633,10 @@ public class CellSelection implements ISignal
    * Intervals must be sorted by start and may overlap. Hidden gaps do not interrupt coverage, and
    * the supplied interval list is not modified.
    *
-   * @param axis the axis defining valid indexes and visibility
+   * @param axis   the axis defining valid indexes and visibility
    * @param ranges covered {@code [start, end]} intervals in ascending start order
-   * @param start the inclusive query start
-   * @param end the inclusive query end
+   * @param start  the inclusive query start
+   * @param end    the inclusive query end
    * @return true if the query contains at least one visible index and every such index is covered
    */
   private boolean coversVisibleRange( TableAxis axis, ArrayList<int[]> ranges, int start, int end )
@@ -646,9 +664,9 @@ public class CellSelection implements ISignal
    * bounds. Verifies the navigation result lies in that range because axis navigation may fall
    * back to an earlier index when no later visible index exists.
    *
-   * @param axis the axis to inspect
+   * @param axis  the axis to inspect
    * @param start the inclusive range start
-   * @param end the inclusive range end
+   * @param end   the inclusive range end
    * @return true if a valid unhidden index exists within the range; false for an empty range
    */
   private boolean hasVisibleIndex( TableAxis axis, int start, int end )
@@ -668,8 +686,10 @@ public class CellSelection implements ISignal
    * body bounds; start coordinates, overlaps and area order are retained. An empty axis or an area
    * beyond the current table can therefore yield an end before its start.
    *
-   * <p>The list and arrays are independent snapshots. Modifying them does not alter selection.
-   * Used by the canvas overlay to draw selection highlighting.</p>
+   * <p>
+   * The list and arrays are independent snapshots. Modifying them does not alter selection.
+   * Used by the canvas overlay to draw selection highlighting.
+   * </p>
    *
    * @return a new list containing one four-element bounds array per stored area
    */

@@ -45,9 +45,11 @@ import java.util.regex.Pattern;
  * supported, as are {@code next}, {@code last}, and {@code this} followed by a localized weekday
  * name. Partial dates use the reference year.
  *
- * <p>Each intelligent {@link #parse(String)} call reads the configured clock exactly once, so all
+ * <p>
+ * Each intelligent {@link #parse(String)} call reads the configured clock exactly once, so all
  * relative and partial strategies use the same reference date. Configured patterns are tried in
- * insertion order before built-in forms.</p>
+ * insertion order before built-in forms.
+ * </p>
  */
 public final class DateParser
 {
@@ -100,9 +102,9 @@ public final class DateParser
    *
    * @param text text to parse
    * @return parsed date
-   * @throws NullPointerException if {@code text} is null
+   * @throws NullPointerException   if {@code text} is null
    * @throws DateTimeParseException if no supported interpretation succeeds
-   * @throws ArithmeticException if relative arithmetic or compact storage overflows
+   * @throws ArithmeticException    if relative arithmetic or compact storage overflows
    */
   public Date parse( String text )
   {
@@ -113,13 +115,13 @@ public final class DateParser
    * Parses text exclusively with the supplied pattern and this parser's locale. This operation
    * does not read the clock.
    *
-   * @param text text to parse
+   * @param text    text to parse
    * @param pattern parsing pattern, including the optional {@code U} half-year extension
    * @return parsed date
-   * @throws NullPointerException if either argument is null
+   * @throws NullPointerException     if either argument is null
    * @throws IllegalArgumentException if the pattern is invalid
-   * @throws DateTimeParseException if the text does not resolve to a date
-   * @throws ArithmeticException if the resolved date is outside compact storage
+   * @throws DateTimeParseException   if the text does not resolve to a date
+   * @throws ArithmeticException      if the resolved date is outside compact storage
    */
   public Date parse( String text, String pattern )
   {

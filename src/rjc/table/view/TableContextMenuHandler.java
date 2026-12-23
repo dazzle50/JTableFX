@@ -32,15 +32,19 @@ import rjc.table.view.axis.TableAxis;
  * Coordinates context-menu targeting, mouse selection preparation, placement and popup lifetime
  * for one {@link TableView}.
  *
- * <p>The owning view handles editor-owned requests, primary-gesture guards, application validation,
+ * <p>
+ * The owning view handles editor-owned requests, primary-gesture guards, application validation,
  * editor completion and deferred-selection revision tracking. This helper resolves the resulting
  * request against the current layout and selection, then invokes the view's selection-notification
  * and menu-construction hooks. Keyboard requests preserve selection, cell focus, anchor and mouse
- * position.</p>
+ * position.
+ * </p>
  *
- * <p>Each view owns one handler. The handler requests menu contents for each resolved request and
+ * <p>
+ * Each view owns one handler. The handler requests menu contents for each resolved request and
  * releases its active-popup reference when the popup is hidden. Use on the JavaFX Application
- * Thread.</p>
+ * Thread.
+ * </p>
  */
 final class TableContextMenuHandler
 {
@@ -63,14 +67,18 @@ final class TableContextMenuHandler
    * Resolves a prepared request, constructs its menu through
    * {@link TableView#buildContextMenu(int, int, boolean)}, and shows a nonempty popup.
    *
-   * <p>Mouse requests refresh hit testing before applying the common selection policy. Keyboard
+   * <p>
+   * Mouse requests refresh hit testing before applying the common selection policy. Keyboard
    * requests classify the complete visible selection and use focus, or a selected header member,
    * to identify the target. Unusable targets or placement, null/empty menus, and a missing owner
-   * window suppress display.</p>
+   * window suppress display.
+   * </p>
    *
-   * <p>The caller must first validate the request, dismiss the previous table popup, complete
+   * <p>
+   * The caller must first validate the request, dismiss the previous table popup, complete
    * editing and invalidate obsolete deferred selection updates. This method deliberately resolves
-   * coordinates afterwards because committing an edit may change layout or index mappings.</p>
+   * coordinates afterwards because committing an edit may change layout or index mappings.
+   * </p>
    *
    * @param event the accepted mouse or keyboard context-menu request
    */
@@ -191,7 +199,7 @@ final class TableContextMenuHandler
    * canvas viewport without scrolling or changing selection. The coordinates must already
    * identify a valid body cell or header target.
    *
-   * @param row the resolved row view index, or {@link TableAxis#HEADER} for a column-header menu
+   * @param row    the resolved row view index, or {@link TableAxis#HEADER} for a column-header menu
    * @param column the resolved column view index, or {@link TableAxis#HEADER} for a row-header menu
    * @return the screen position, or null if the canvas has no extent, a coordinate is below
    *         {@code HEADER}, or the view cannot be mapped to screen coordinates
@@ -220,12 +228,14 @@ final class TableContextMenuHandler
    * selection with their whole row/column; an unselected body cell becomes the sole selected and
    * focused cell. Corner and trailing-space requests leave selection unchanged.
    *
-   * <p>An empty opposite axis does not cause a header request to invent a body focus cell.
+   * <p>
+   * An empty opposite axis does not cause a header request to invent a body focus cell.
    * Explicit selection signals precede
    * {@link TableView#contextMenuSelectionChanged(int, int)}, allowing the view to discard obsolete
-   * deferred position updates. The hook is called only when this request creates a selection.</p>
+   * deferred position updates. The hook is called only when this request creates a selection.
+   * </p>
    *
-   * @param viewRow the mouse row view index, including header or trailing-space sentinels
+   * @param viewRow    the mouse row view index, including header or trailing-space sentinels
    * @param viewColumn the mouse column view index, including header or trailing-space sentinels
    */
   private void selectContextMenuTarget( int viewRow, int viewColumn )

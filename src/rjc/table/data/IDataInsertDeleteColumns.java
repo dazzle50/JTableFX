@@ -53,11 +53,11 @@ public interface IDataInsertDeleteColumns
    * To undo a previous {@link #deleteColumns} call, pass its returned list to this method
    * using the same index.
    *
-   * @param insertIndex  data-based index at which to insert; must be &gt;= 0
-   * @param columnData   non-null list whose elements each represent one complete column's data to
-   *                     insert; an empty list results in no columns being inserted; individual
-   *                     elements may be {@code null} to request model-determined default content
-   *                     for that column
+   * @param insertIndex data-based index at which to insert; must be &gt;= 0
+   * @param columnData  non-null list whose elements each represent one complete column's data to
+   *                    insert; an empty list results in no columns being inserted; individual
+   *                    elements may be {@code null} to request model-determined default content
+   *                    for that column
    * @return {@code true} if at least one column was successfully inserted, {@code false} otherwise
    * @implNote The default implementation returns {@code false} (no operation performed).
    */
@@ -74,8 +74,8 @@ public interface IDataInsertDeleteColumns
    * Each element in the returned list represents one complete column's data in the same form
    * accepted by {@link #insertColumns}, preserving the undo round-trip contract of this interface.
    *
-   * @param deleteIndex  data-based index of the first column to delete; must be &gt;= 0
-   * @param count        number of consecutive columns to delete; must be &gt; 0
+   * @param deleteIndex data-based index of the first column to delete; must be &gt;= 0
+   * @param count       number of consecutive columns to delete; must be &gt; 0
    * @return a list of the deleted columns' data if deletion was successful, or {@code null}
    *         if the operation failed or no columns were deleted
    * @implNote The default implementation returns {@code null} (no operation performed).
@@ -94,7 +94,7 @@ public interface IDataInsertDeleteColumns
    * can be deleted. If it returns a non-null string, deletion is prevented and the string is
    * displayed as an error message to the user.
    *
-   * @param dataColumns   array of data-column indices to check for deletability
+   * @param dataColumns array of data-column indices to check for deletability
    * @return {@code null} if the columns are deletable, or a non-null string containing human-readable text
    *         to be shown to the user explaining why deletion is not allowed
    * @implNote The default implementation returns {@code null} (all columns are deletable).

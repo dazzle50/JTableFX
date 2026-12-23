@@ -71,7 +71,7 @@ public class HashSetInt
    * Constructs an empty HashSetInt with the specified initial capacity and load factor.
    * 
    * @param initialCapacity the initial capacity
-   * @param loadFactor the load factor
+   * @param loadFactor      the load factor
    * @throws IllegalArgumentException if the initial capacity is negative or load factor is non-positive
    */
   public HashSetInt( int initialCapacity, float loadFactor )
@@ -96,7 +96,7 @@ public class HashSetInt
    * @param set the set of Integer values to convert
    * @return a new HashSetInt containing all values from the set
    * @throws IllegalArgumentException if set contains Integer.MIN_VALUE or Integer.MIN_VALUE + 1 (reserved values)
-   * @throws NullPointerException if set is null or contains null values
+   * @throws NullPointerException     if set is null or contains null values
    */
   public static HashSetInt fromSet( Set<Integer> set )
   {

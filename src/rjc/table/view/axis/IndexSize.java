@@ -81,7 +81,7 @@ public class IndexSize
    * Expands internal array capacity to accommodate the specified index if needed.
    * 
    * @param requiredCapacity
-   *          minimum required index capacity
+   *                         minimum required index capacity
    */
   private void ensureCapacity( int requiredCapacity )
   {
@@ -107,9 +107,9 @@ public class IndexSize
    * allocation is required.
    *
    * @param dataIndex
-   *          the cell index (data index, not view index)
+   *                  the cell index (data index, not view index)
    * @param size
-   *          the size value ({@link #DEFAULT} for default size, negative to mark as hidden)
+   *                  the size value ({@link #DEFAULT} for default size, negative to mark as hidden)
    */
   public void setSize( int dataIndex, short size )
   {
@@ -126,7 +126,7 @@ public class IndexSize
    * Gets the size (DEFAULT if default, negative if hidden) for the specified index.
    * 
    * @param dataIndex
-   *          the cell index (data index, not view index)
+   *                  the cell index (data index, not view index)
    * @return the size value (DEFAULT if default, negative if hidden)
    */
   public short getSize( int dataIndex )
@@ -141,10 +141,10 @@ public class IndexSize
 
   /****************************************** resetSize ******************************************/
   /**
-   * Resets the size for specified index to default size, preserving hidden state. 
+   * Resets the size for specified index to default size, preserving hidden state.
    * 
    * @param dataIndex
-   *          the cell index to clear
+   *                  the cell index to clear
    * @return true if the size was changed, false if already default or out of bounds
    */
   public boolean resetSize( int dataIndex )
@@ -181,7 +181,7 @@ public class IndexSize
    * Enforces a minimum size on all stored sizes, preserving hidden state.
    * 
    * @param minSize
-   *          the minimum size to enforce
+   *                the minimum size to enforce
    */
   public void applyMinimumSize( short minSize )
   {
@@ -207,7 +207,7 @@ public class IndexSize
    * Hides the specified index by negating its size value if not already hidden.
    * 
    * @param dataIndex
-   *          the cell index to hide
+   *                  the cell index to hide
    * @return true if hidden state was changed, false if already hidden
    */
   public boolean hide( int dataIndex )
@@ -229,7 +229,7 @@ public class IndexSize
    * Unhides the specified index by making its size value positive.
    * 
    * @param dataIndex
-   *          the cell index to unhide
+   *                  the cell index to unhide
    * @return true if hidden state was changed, false if already visible or out of bounds
    */
   public boolean unhide( int dataIndex )
@@ -283,7 +283,7 @@ public class IndexSize
   /************************************ getNonDefaultIndexes *************************************/
   /**
    * Returns a map of all cell indexes with non-default size or hidden.
-   *    
+   * 
    * @return map of data-index to size (negative if hidden)
    */
   public Map<Integer, Short> getNonDefaultIndexes()
@@ -304,7 +304,7 @@ public class IndexSize
    * Truncates the internal array to the specified size, discarding data beyond the new size.
    * 
    * @param newSize
-   *          the new maximum index + 1
+   *                the new maximum index + 1
    */
   public void truncate( int newSize )
   {
@@ -325,9 +325,9 @@ public class IndexSize
    * requiring all other indices to shift accordingly.
    *
    * @param sortedIndexes
-   *          sorted array of source data-indices being moved
+   *                      sorted array of source data-indices being moved
    * @param insertIndex
-   *          target position for insertion in data space
+   *                      target position for insertion in data space
    */
   public void reorderIndexes( int[] sortedIndexes, int insertIndex )
   {
@@ -379,11 +379,11 @@ public class IndexSize
    * Calculates the new index position for a non-moved index after reordering.
    * 
    * @param originalIndex
-   *          the original index position
+   *                      the original index position
    * @param insertIndex
-   *          where moved indices were inserted
+   *                      where moved indices were inserted
    * @param movedSorted
-   *          sorted array of indices that were moved
+   *                      sorted array of indices that were moved
    * @return adjusted index position after reordering
    */
   private int adjustedIndex( int originalIndex, int insertIndex, int[] movedSorted )
@@ -405,8 +405,8 @@ public class IndexSize
    * Removes {@code count} entries from {@code start}, shifts the tail down, and returns the
    * captured sizes. Entries beyond the stored array are treated as {@link #DEFAULT}.
    *
-   * @param start  first data index of the range to remove
-   * @param count  number of consecutive entries to remove
+   * @param start first data index of the range to remove
+   * @param count number of consecutive entries to remove
    * @return array of {@code count} captured sizes (may contain {@link #DEFAULT})
    */
   public short[] deleteSizes( int start, int count )
@@ -440,8 +440,8 @@ public class IndexSize
    * upward by {@code sizes.length}. Gaps between the old array end and {@code start} are
    * filled with {@link #DEFAULT}.
    *
-   * @param start  data index at which to insert
-   * @param sizes  sizes to insert (in order, may contain {@link #DEFAULT})
+   * @param start data index at which to insert
+   * @param sizes sizes to insert (in order, may contain {@link #DEFAULT})
    */
   public void insertSizes( int start, short[] sizes )
   {
@@ -492,15 +492,15 @@ public class IndexSize
 
   /************************************* calculateTotalPixels ************************************/
   /**
-   * Calculates the total pixels for all body cells based on nominal size, default size, hidden 
+   * Calculates the total pixels for all body cells based on nominal size, default size, hidden
    * state and zoom factor.
    * 
    * @param count
-   *          total number of indices in the axis
+   *                    total number of indices in the axis
    * @param defaultSize
-   *          default size for indices without explicit size
+   *                    default size for indices without explicit size
    * @param zoom
-   *          zoom factor for pixel scaling
+   *                    zoom factor for pixel scaling
    * @return total pixels for all visible body cells
    */
   public int calculateTotalPixels( int count, int defaultSize, double zoom )

@@ -88,9 +88,9 @@ public final class DateTimeParser
    *
    * @param text text to parse
    * @return parsed date-time
-   * @throws NullPointerException if {@code text} is null
+   * @throws NullPointerException   if {@code text} is null
    * @throws DateTimeParseException if no supported interpretation succeeds
-   * @throws ArithmeticException if relative arithmetic or compact storage overflows
+   * @throws ArithmeticException    if relative arithmetic or compact storage overflows
    */
   public DateTime parse( String text )
   {

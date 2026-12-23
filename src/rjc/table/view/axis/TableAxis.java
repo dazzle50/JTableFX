@@ -90,9 +90,9 @@ public class TableAxis implements IListener
    * Creates a new table axis with the specified cell count.
    *
    * @param countProperty
-   *          observable count of body cells in this axis (must be non-null and >= 0).
+   *                      observable count of body cells in this axis (must be non-null and >= 0).
    * @throws IllegalArgumentException
-   *          if countProperty is null or negative.
+   *                                  if countProperty is null or negative.
    */
   public TableAxis( ReadOnlyInteger countProperty )
   {
@@ -191,7 +191,7 @@ public class TableAxis implements IListener
   /**
    * Checks if the specified view index is currently visible (not hidden).
    *
-   * @param viewIndex  view index to check
+   * @param viewIndex view index to check
    * @return true if visible, false if hidden or out of bounds
    */
   public boolean isVisible( int viewIndex )
@@ -254,7 +254,7 @@ public class TableAxis implements IListener
   /**
    * Returns the specified index if visible, otherwise returns the nearest visible index.
    * 
-   * @param viewIndex  view index to check
+   * @param viewIndex view index to check
    * @return viewIndex if visible, otherwise nearest visible index (or INVALID if none visible)
    */
   public int getVisible( int viewIndex )
@@ -302,7 +302,7 @@ public class TableAxis implements IListener
    * Finds the next visible body cell index after the specified position.
    * If none is found, searches backward starting at the specified position.
    * 
-   * @param viewIndex  starting view index (excluded from the initial search, included in the fallback)
+   * @param viewIndex starting view index (excluded from the initial search, included in the fallback)
    * @return first visible index found in search order, or INVALID if none found
    */
   public int getNextVisible( int viewIndex )
@@ -337,7 +337,7 @@ public class TableAxis implements IListener
    * Finds the previous visible body cell index before the specified position.
    * If none is found, searches forward starting at the specified position.
    * 
-   * @param viewIndex  starting view index (excluded from the initial search, included in the fallback)
+   * @param viewIndex starting view index (excluded from the initial search, included in the fallback)
    * @return first visible index found in search order, or INVALID if none found
    */
   public int getPreviousVisible( int viewIndex )
@@ -374,7 +374,7 @@ public class TableAxis implements IListener
   /**
    * Converts a view index to its corresponding data index (fast direct lookup).
    * 
-   * @param viewIndex  view index to convert
+   * @param viewIndex view index to convert
    * @return corresponding data index, or INVALID if out of bounds
    */
   public int getDataIndex( int viewIndex )
@@ -393,7 +393,7 @@ public class TableAxis implements IListener
   /**
    * Converts a data index to its corresponding view index (slow as needs to search).
    * 
-   * @param dataIndex  data index to convert
+   * @param dataIndex data index to convert
    * @return corresponding view index, or INVALID if not found or out of bounds
    */
   public int getViewIndex( int dataIndex )
@@ -412,7 +412,7 @@ public class TableAxis implements IListener
   /**
    * Converts a set of view indexes into an array of their corresponding data indexes.
    *
-   * @param viewIndexes  set of view indices to convert
+   * @param viewIndexes set of view indices to convert
    * @return array of corresponding data indices
    */
   public int[] getDataIndexes( HashSetInt viewIndexes )
@@ -435,9 +435,9 @@ public class TableAxis implements IListener
    * This is typically used when the user drags rows or columns to reorder them.
    *
    * @param viewIndicesToRelocate
-   *    set of view indices to relocate
+   *                              set of view indices to relocate
    * @param insertIndex
-   *    target position (view index) for insertion
+   *                              target position (view index) for insertion
    */
   public void reorderView( HashSetInt viewIndicesToRelocate, int insertIndex )
   {
@@ -497,7 +497,7 @@ public class TableAxis implements IListener
   /**
    * Sets the nominal default size for body cells, enforcing minimum size constraint.
    * 
-   * @param defaultSize  new default size (minimum 1, enforced to be >= minimum size)
+   * @param defaultSize new default size (minimum 1, enforced to be >= minimum size)
    */
   public void setDefaultNominalSize( int defaultSize )
   {
@@ -522,7 +522,7 @@ public class TableAxis implements IListener
   /**
    * Sets the nominal minimum allowed size for all indices, retroactively enforcing it.
    * 
-   * @param minSize  new minimum size (must be >= 0)
+   * @param minSize new minimum size (must be >= 0)
    */
   public void setMinimumNominalSize( int minSize )
   {
@@ -552,7 +552,7 @@ public class TableAxis implements IListener
   /**
    * Sets the nominal header size in nominal pixels (before zoom is applied).
    * 
-   * @param headerSize  new header size (0 to 65535)
+   * @param headerSize new header size (0 to 65535)
    */
   public void setHeaderNominalSize( int headerSize )
   {
@@ -577,8 +577,8 @@ public class TableAxis implements IListener
   /**
    * Sets nominal size for an individual data-index, overriding the default.
    * 
-   * @param dataIndex  data index to set size for
-   * @param newSize    new size in nominal pixels (enforced to be >= minimum size)
+   * @param dataIndex data index to set size for
+   * @param newSize   new size in nominal pixels (enforced to be >= minimum size)
    */
   public void setNominalSize( int dataIndex, int newSize )
   {
@@ -646,7 +646,7 @@ public class TableAxis implements IListener
   /**
    * Returns the pixel size of the specified index after applying zoom.
    * 
-   * @param viewIndex  view index to query (HEADER or body cell index)
+   * @param viewIndex view index to query (HEADER or body cell index)
    * @return pixel size (0 if hidden)
    */
   public int getPixelSize( int viewIndex )
@@ -669,8 +669,8 @@ public class TableAxis implements IListener
   /**
    * Returns the nominal size of the specified data index (before zoom is applied).
    * 
-   * @param dataIndex  data index to query
-   * @return nominal size in pixels (DEFAULT if default, negative if hidden) 
+   * @param dataIndex data index to query
+   * @return nominal size in pixels (DEFAULT if default, negative if hidden)
    */
   public short getNominalSize( int dataIndex )
   {
@@ -682,8 +682,8 @@ public class TableAxis implements IListener
   /**
    * Returns the starting pixel coordinate of the specified index.
    * 
-   * @param viewIndex     view index to query
-   * @param scrollOffset  current scroll position in pixels to subtract from result
+   * @param viewIndex    view index to query
+   * @param scrollOffset current scroll position in pixels to subtract from result
    * @return start pixel coordinate relative to visible viewport
    */
   public int getPixelStart( int viewIndex, int scrollOffset )
@@ -723,8 +723,8 @@ public class TableAxis implements IListener
   /**
    * Finds which view index contains the specified pixel coordinate.
    * 
-   * @param coordinate  pixel coordinate to query
-   * @param scrollOffset  current scroll position in pixels
+   * @param coordinate   pixel coordinate to query
+   * @param scrollOffset current scroll position in pixels
    * @return view index at coordinate, or BEFORE/HEADER/AFTER special values
    */
   public int getViewIndexAtPixel( int coordinate, int scrollOffset )
@@ -792,7 +792,7 @@ public class TableAxis implements IListener
   /**
    * Resets sizes of specified index to default size preserving hidden state.
    * 
-   * @param dataIndex   data index to clear size for
+   * @param dataIndex data index to clear size for
    */
   public void resetSize( int dataIndex )
   {
@@ -812,7 +812,7 @@ public class TableAxis implements IListener
   /**
    * Sets the zoom property to listen to for display scaling changes.
    * 
-   * @param zoomProperty  observable zoom factor (null to disable zoom)
+   * @param zoomProperty observable zoom factor (null to disable zoom)
    */
   public void setZoomProperty( ReadOnlyDouble zoomProperty )
   {
@@ -834,7 +834,7 @@ public class TableAxis implements IListener
   /**
    * Hides the specified data indices, making them invisible in the view.
    * 
-   * @param dataIndexes  set of data indices to hide
+   * @param dataIndexes set of data indices to hide
    * @return set of indices actually hidden (null if none changed)
    */
   public HashSetInt hide( HashSetInt dataIndexes )
@@ -859,7 +859,7 @@ public class TableAxis implements IListener
   /**
    * Unhides the specified data indices, making them visible in the view.
    * 
-   * @param dataIndexes  set of data indices to unhide
+   * @param dataIndexes set of data indices to unhide
    * @return set of indices actually unhidden (null if none changed)
    */
   public HashSetInt unhide( HashSetInt dataIndexes )
@@ -925,7 +925,7 @@ public class TableAxis implements IListener
   /**
    * Sets a new view-to-data index mapping for this axis (used when sorting).
    * 
-   * @param newMapping  array mapping view indices to data indices
+   * @param newMapping array mapping view indices to data indices
    */
   public void setMapping( int[] newMapping )
   {
@@ -938,7 +938,7 @@ public class TableAxis implements IListener
   /**
    * Applies current zoom factor to a nominal size value.
    * 
-   * @param size  nominal size
+   * @param size nominal size
    * @return zoomed size in pixels (unchanged if no zoom property set)
    */
   private int zoom( int size )
@@ -1010,8 +1010,8 @@ public class TableAxis implements IListener
    * This must be called <em>before</em> the corresponding data deletion so that the subsequent
    * count-change signal's {@code truncate} call becomes a no-op.
    *
-   * @param start  first data index of the range to remove
-   * @param count  number of consecutive data indices to remove
+   * @param start first data index of the range to remove
+   * @param count number of consecutive data indices to remove
    * @return captured size values, suitable for passing to {@link #insertSizes}
    */
   public short[] deleteSizes( int start, int count )
@@ -1031,8 +1031,8 @@ public class TableAxis implements IListener
    * Call this <em>after</em> the corresponding data insertion so that the count is already
    * correct before pixel caches are invalidated.
    *
-   * @param start  data index at which to insert
-   * @param sizes  values previously returned by {@link #deleteSizes}
+   * @param start data index at which to insert
+   * @param sizes values previously returned by {@link #deleteSizes}
    */
   public void insertSizes( int start, short[] sizes )
   {
@@ -1085,8 +1085,8 @@ public class TableAxis implements IListener
   /**
    * Invalidates pixel caches from the specified index onwards, optionally adjusting total pixels.
    * 
-   * @param fromViewIndex  view index from which to invalidate caches
-   * @param deltaPixels    change in total pixels to apply (0 for full recalculation)
+   * @param fromViewIndex view index from which to invalidate caches
+   * @param deltaPixels   change in total pixels to apply (0 for full recalculation)
    */
   private void truncatePixelCaches( int fromViewIndex, int deltaPixels )
   {

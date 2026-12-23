@@ -58,16 +58,15 @@ public class CommandReorderData implements IUndoCommand
     void swap( int i, int j );
   }
 
-  private TableData             m_data;            // table data to reorder (null if no-op)
-  private final Orientation     m_orientation;     // HORIZONTAL for columns, VERTICAL for rows
-  private final int             m_minIndex;        // cached minimum data-index in affected range
-  private final int             m_maxIndex;        // cached maximum data-index in affected range
-  private final int[]           m_selectedIndexes; // sorted array of data-indices being moved
-  private final int             m_insertIndex;     // data-index where selected items are inserted
-  private final Swapper         m_dataSwapper;     // swaps columns or rows in underlying data
-  private final Swapper         m_sizeSwapper;     // swaps index sizes across all axes
-  private final List<TableAxis> m_axes;            // all axes whose sizes must stay in sync
-  private String                m_text;            // cached command description for undo/redo UI
+  private TableData         m_data;            // table data to reorder (null if no-op)
+  private final Orientation m_orientation;     // HORIZONTAL for columns, VERTICAL for rows
+  private final int         m_minIndex;        // cached minimum data-index in affected range
+  private final int         m_maxIndex;        // cached maximum data-index in affected range
+  private final int[]       m_selectedIndexes; // sorted array of data-indices being moved
+  private final int         m_insertIndex;     // data-index where selected items are inserted
+  private final Swapper     m_dataSwapper;     // swaps columns or rows in underlying data
+  private final Swapper     m_sizeSwapper;     // swaps index sizes across all axes
+  private String            m_text;            // cached command description for undo/redo UI
 
   /**************************************** constructor ******************************************/
   /**
@@ -80,7 +79,7 @@ public class CommandReorderData implements IUndoCommand
    *                    {@code VERTICAL} orientation
    * @param orientation {@code HORIZONTAL} for columns, {@code VERTICAL} for rows
    * @param selected    set of data-indices to move; must be non-empty
-   * @param insertIndex data-index at which the selected items are inserted
+   * @param insertIndex pre-move data boundary at which the selected items are inserted
    * @param axes        all {@link TableAxis} instances whose nominal sizes must be kept
    *                    in sync with the reorder; may be empty but must not be {@code null}
    * @throws ClassCastException if {@code data} does not implement the required swap interface
@@ -93,7 +92,6 @@ public class CommandReorderData implements IUndoCommand
     m_orientation = orientation;
     m_selectedIndexes = selected.toSortedArray();
     m_insertIndex = insertIndex;
-    m_axes = axes;
 
     // assign data-swapper method reference based on orientation
     if ( m_orientation == Orientation.HORIZONTAL )
@@ -102,19 +100,19 @@ public class CommandReorderData implements IUndoCommand
       m_dataSwapper = ( (IDataSwapRows) m_data )::swapRows;
 
     // size-swapper applies the same swap to every axis in one call
-    m_sizeSwapper = ( i, j ) -> m_axes.forEach( axis -> axis.swapSizes( i, j ) );
+    m_sizeSwapper = ( i, j ) -> axes.forEach( axis -> axis.swapSizes( i, j ) );
 
-    // calculate affected range for permutation
+    // the insertion boundary itself is outside the affected range unless a source reaches it
     int selMin = m_selectedIndexes[0];
     int selMax = m_selectedIndexes[m_selectedIndexes.length - 1];
     m_minIndex = Math.min( selMin, insertIndex );
-    m_maxIndex = Math.max( selMax, insertIndex + m_selectedIndexes.length - 1 );
+    m_maxIndex = Math.max( selMax, insertIndex - 1 );
 
     // apply permutation; sizes only need reordering when data actually moved
-    var perm = buildPermutation();
-    if ( applyPermutation( perm, m_dataSwapper ) > 0 )
+    var perm = buildPermutation( m_minIndex, m_maxIndex, m_selectedIndexes, m_insertIndex );
+    if ( applyPermutation( perm, m_minIndex, m_dataSwapper ) > 0 )
     {
-      applyPermutation( perm, m_sizeSwapper );
+      applyPermutation( perm, m_minIndex, m_sizeSwapper );
       m_data.signalTableChanged();
     }
     else
@@ -129,9 +127,9 @@ public class CommandReorderData implements IUndoCommand
   public void redo()
   {
     // apply forward permutation to data and sizes, then signal change
-    var perm = buildPermutation();
-    applyPermutation( perm, m_dataSwapper );
-    applyPermutation( perm, m_sizeSwapper );
+    var perm = buildPermutation( m_minIndex, m_maxIndex, m_selectedIndexes, m_insertIndex );
+    applyPermutation( perm, m_minIndex, m_dataSwapper );
+    applyPermutation( perm, m_minIndex, m_sizeSwapper );
     m_data.signalTableChanged();
   }
 
@@ -143,9 +141,10 @@ public class CommandReorderData implements IUndoCommand
   public void undo()
   {
     // apply inverse permutation to data and sizes, then signal change
-    var perm = invertPermutation( buildPermutation() );
-    applyPermutation( perm, m_dataSwapper );
-    applyPermutation( perm, m_sizeSwapper );
+    var perm = buildPermutation( m_minIndex, m_maxIndex, m_selectedIndexes, m_insertIndex );
+    var inverse = invertPermutation( perm, m_minIndex );
+    applyPermutation( inverse, m_minIndex, m_dataSwapper );
+    applyPermutation( inverse, m_minIndex, m_sizeSwapper );
     m_data.signalTableChanged();
   }
 
@@ -181,39 +180,76 @@ public class CommandReorderData implements IUndoCommand
     return m_data != null;
   }
 
+  /**************************************** buildMoveOrder ***************************************/
+  public static int[] buildMoveOrder( int count, int[] sortedSourceIndexes, int insertionIndex )
+  {
+    // check the pre-move boundary and the strictly increasing source data indexes
+    if ( count < 0 || sortedSourceIndexes == null || insertionIndex < 0 || insertionIndex > count )
+      throw new IllegalArgumentException( "Invalid move count, sources or insertion index" );
+
+    int previous = -1;
+    for ( int index : sortedSourceIndexes )
+    {
+      if ( index <= previous || index >= count )
+        throw new IllegalArgumentException( "Invalid or unsorted source index: " + index );
+      previous = index;
+    }
+
+    return buildPermutation( 0, count - 1, sortedSourceIndexes, insertionIndex );
+  }
+
+  /**************************************** applySizeOrder ***************************************/
+  public static void applySizeOrder( TableAxis axis, int[] order, boolean inverse )
+  {
+    // validate the entire permutation before moving any nominal sizes
+    if ( axis == null || order == null || order.length != axis.getCount() )
+      throw new IllegalArgumentException( "Size order must match the axis count" );
+
+    boolean[] seen = new boolean[order.length];
+    for ( int index : order )
+    {
+      if ( index < 0 || index >= order.length || seen[index] )
+        throw new IllegalArgumentException( "Invalid or duplicate order index: " + index );
+      seen[index] = true;
+    }
+
+    applyPermutation( inverse ? invertPermutation( order, 0 ) : order, 0, axis::swapSizes );
+  }
+
   /************************************** buildPermutation ***************************************/
   /**
    * Computes the target permutation of data-indices within the affected range
-   * [{@code m_minIndex}…{@code m_maxIndex}] after the selected items are moved
+   * [{@code minIndex}…{@code maxIndex}] after the selected items are moved
    * to the insertion point.
    *
-   * @return array of length {@code (m_maxIndex - m_minIndex + 1)} where
+   * @return array of length {@code (maxIndex - minIndex + 1)} where
    *         {@code result[i]} is the data-index that should occupy position
-   *         {@code (m_minIndex + i)} after reordering
+   *         {@code (minIndex + i)} after reordering
    */
-  private int[] buildPermutation()
+  private static int[] buildPermutation( int minIndex, int maxIndex, int[] sources, int insertionIndex )
   {
-    int size = m_maxIndex - m_minIndex + 1;
+    // build the stable order within the requested range
+    int size = maxIndex - minIndex + 1;
     int[] result = new int[size];
 
     // mark which positions in the affected range are currently selected
     boolean[] isSelected = new boolean[size];
-    for ( int idx : m_selectedIndexes )
-      isSelected[idx - m_minIndex] = true;
+    for ( int idx : sources )
+      isSelected[idx - minIndex] = true;
 
     // step 1: non-selected items before the insertion point (original order)
     int pos = 0;
-    for ( int i = m_minIndex; i < m_insertIndex && i <= m_maxIndex; i++ )
-      if ( !isSelected[i - m_minIndex] )
+    for ( int i = minIndex; i < insertionIndex && i <= maxIndex; i++ )
+      if ( !isSelected[i - minIndex] )
         result[pos++] = i;
 
     // step 2: all selected items (preserving relative order)
-    for ( int sel : m_selectedIndexes )
+    for ( int sel : sources )
       result[pos++] = sel;
 
     // step 3: non-selected items at or after the insertion point
-    for ( int i = m_insertIndex; i <= m_maxIndex; i++ )
-      if ( !isSelected[i - m_minIndex] )
+    for ( int i = insertionIndex; i <= maxIndex; i++ )
+      if ( !isSelected[i - minIndex] )
         result[pos++] = i;
 
     return result;
@@ -222,16 +258,18 @@ public class CommandReorderData implements IUndoCommand
   /************************************* invertPermutation ***************************************/
   /**
    * Inverts a permutation such that applying the inverse restores the original order.
-   * Indices are absolute (offset by {@code m_minIndex}).
+   * Indices are absolute (offset by {@code offset}).
    *
    * @param permutation the permutation to invert
+   * @param offset      the first data-index in the range
    * @return the inverse permutation, using the same absolute index convention
    */
-  private int[] invertPermutation( int[] permutation )
+  private static int[] invertPermutation( int[] permutation, int offset )
   {
+    // reverse the source and destination indexes within the same range
     int[] inverse = new int[permutation.length];
     for ( int i = 0; i < permutation.length; i++ )
-      inverse[permutation[i] - m_minIndex] = i + m_minIndex;
+      inverse[permutation[i] - offset] = i + offset;
     return inverse;
   }
 
@@ -239,54 +277,33 @@ public class CommandReorderData implements IUndoCommand
   /**
    * Applies a permutation using cycle decomposition, performing the minimum number
    * of swaps via the supplied {@link Swapper}. Indices are absolute (offset by
-   * {@code m_minIndex}).
+   * {@code offset}).
    *
    * @param permutation target arrangement
+   * @param offset      the first data-index in the range
    * @param swapper     the swap operation to apply (data or sizes)
    * @return number of swaps performed
    */
-  private int applyPermutation( int[] permutation, Swapper swapper )
+  private static int applyPermutation( int[] permutation, int offset, Swapper swapper )
   {
-    // bidirectional tracking arrays map positions to data and data to positions
-    int len = permutation.length;
+    // visit each permutation cycle once
+    boolean[] visited = new boolean[permutation.length];
     int swapCount = 0;
-    int[] dataToPos = new int[len];
-    int[] posToData = new int[len];
-    for ( int i = 0; i < len; i++ )
+    for ( int start = 0; start < permutation.length; start++ )
     {
-      dataToPos[i] = i;
-      posToData[i] = i;
-    }
-
-    // track visited positions to avoid redundant processing
-    boolean[] visited = new boolean[len];
-
-    // process each position in the permutation
-    for ( int pos = 0; pos < len; pos++ )
-    {
-      int desiredData = permutation[pos] - m_minIndex;
-      if ( visited[pos] || posToData[pos] == desiredData )
+      if ( visited[start] )
         continue;
 
-      int current = pos;
-      while ( posToData[current] != permutation[current] - m_minIndex )
+      // fill each destination from its original source, carrying the first item to the last destination
+      int current = start;
+      int next = permutation[current] - offset;
+      while ( next != start )
       {
-        visited[current] = true;
-        int targetData = permutation[current] - m_minIndex;
-        int targetPos = dataToPos[targetData];
-
-        swapper.swap( current + m_minIndex, targetPos + m_minIndex );
+        swapper.swap( current + offset, next + offset );
         swapCount++;
-
-        // update both tracking arrays after swap
-        int leftData = posToData[current];
-        int rightData = posToData[targetPos];
-        dataToPos[leftData] = targetPos;
-        dataToPos[rightData] = current;
-        posToData[current] = rightData;
-        posToData[targetPos] = leftData;
-
-        current = targetPos;
+        visited[current] = true;
+        current = next;
+        next = permutation[current] - offset;
       }
       visited[current] = true;
     }

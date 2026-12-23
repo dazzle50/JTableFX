@@ -91,15 +91,15 @@ public class GenericComparator
    * <p>
    * Type ordering hierarchy (lower types are "less than" higher types):
    * <ol>
-   *   <li>null values (always least)</li>
-   *   <li>Booleans (false &lt; true)</li>
-   *   <li>Numbers (compared by double value)</li>
-   *   <li>Characters (compared by char value)</li>
-   *   <li>Times (compared by milliseconds)</li>
-   *   <li>Dates and DateTimes (stored date then stored time, Date treated as midnight)</li>
-   *   <li>Strings (compared lexicographically)</li>
-   *   <li>Enums (compared by toString() representation)</li>
-   *   <li>Other objects (compared by class name, then identity hash)</li>
+   * <li>null values (always least)</li>
+   * <li>Booleans (false &lt; true)</li>
+   * <li>Numbers (compared by double value)</li>
+   * <li>Characters (compared by char value)</li>
+   * <li>Times (compared by milliseconds)</li>
+   * <li>Dates and DateTimes (stored date then stored time, Date treated as midnight)</li>
+   * <li>Strings (compared lexicographically)</li>
+   * <li>Enums (compared by toString() representation)</li>
+   * <li>Other objects (compared by class name, then identity hash)</li>
    * </ol>
    * <p>
    * For objects in the "other" category that implement {@code Comparable} and share

@@ -200,7 +200,7 @@ public class DateTimeField extends DateField
    *
    * @param text cleaned text to parse
    * @throws java.time.format.DateTimeParseException if the text cannot be parsed
-   * @throws ArithmeticException if relative arithmetic or compact storage overflows
+   * @throws ArithmeticException                     if relative arithmetic or compact storage overflows
    */
   @Override
   protected void parseText( String text )

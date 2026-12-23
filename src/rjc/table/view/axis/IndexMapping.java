@@ -148,8 +148,8 @@ public class IndexMapping
    * hidden indices unchanged.
    * 
    * @param newMapping array of data indices for non-hidden view indices
-   * @param size IndexSize object to determine hidden/non-hidden status
-   * @param max maximum view index to consider for mapping
+   * @param size       IndexSize object to determine hidden/non-hidden status
+   * @param max        maximum view index to consider for mapping
    */
   public void setMapping( int[] newMapping, IndexSize size, int max )
   {
@@ -176,14 +176,14 @@ public class IndexMapping
 
   /************************************** trimIdentityTail ***************************************/
   /**
-  * Reduces the mapped count to exclude trailing entries that match identity mapping (value equals index).
-  * <p>
-  * This optimises storage by not considering unnecessary mappings where the view index equals the
-  * data index. For example, if the mapping ends with [..., 5→5, 6→6, 7→7], the mapped count
-  * is reduced to exclude these trailing entries since they provide no information beyond the 
-  * identity mapping. The array itself is not modified; only m_mappedCount is adjusted.
-  * 
-  * @return true if the mapped count was reduced
+   * Reduces the mapped count to exclude trailing entries that match identity mapping (value equals index).
+   * <p>
+   * This optimises storage by not considering unnecessary mappings where the view index equals the
+   * data index. For example, if the mapping ends with [..., 5→5, 6→6, 7→7], the mapped count
+   * is reduced to exclude these trailing entries since they provide no information beyond the
+   * identity mapping. The array itself is not modified; only m_mappedCount is adjusted.
+   * 
+   * @return true if the mapped count was reduced
    */
   public boolean trimIdentityTail()
   {
@@ -211,7 +211,7 @@ public class IndexMapping
    * single insertions.
    * 
    * @param sortedSourceIndexes sorted array of view indices to move (must be in ascending order)
-   * @param insertAtViewIndex the position where moved indices should be inserted
+   * @param insertAtViewIndex   the position where moved indices should be inserted
    * @return the minimum index affected by the reordering (useful for cache invalidation)
    */
   public int moveIndices( int[] sortedSourceIndexes, int insertAtViewIndex )

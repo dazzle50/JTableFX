@@ -33,7 +33,8 @@ import rjc.table.view.cell.CellVisual;
  * Foundation class for table data implementations, providing observable properties for table
  * dimensions and a signalling system for coordinating view updates when data changes.
  *
- * <p>Column and row indices start at {@code 0} for table body cells, with {@link #HEADER}
+ * <p>
+ * Column and row indices start at {@code 0} for table body cells, with {@link #HEADER}
  * ({@code -1}) representing header cells.
  */
 public class TableData implements ISignal
@@ -239,7 +240,8 @@ public class TableData implements ISignal
    * Template method for validating and optionally persisting a cell value.
    * Override to implement data validation and storage logic for a concrete data source.
    *
-   * <p>When {@code commit} is {@code false}, only validate; when {@code true}, also persist.
+   * <p>
+   * When {@code commit} is {@code false}, only validate; when {@code true}, also persist.
    * Cell coordinates are guaranteed valid when this method is called; change signalling
    * is handled by the caller.
    *

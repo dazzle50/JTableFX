@@ -35,7 +35,9 @@ import java.util.Objects;
  * endpoints are distinct for equality, ordering, predicates, and differences. Arithmetic is
  * deliberately cyclic and does not change that stored-value contract.
  *
- * <p>Instances are immutable and thread-safe.</p>
+ * <p>
+ * Instances are immutable and thread-safe.
+ * </p>
  */
 public final class Time implements Serializable, Comparable<Time>
 {
@@ -83,7 +85,7 @@ public final class Time implements Serializable, Comparable<Time>
   /**
    * Creates a time with minute precision.
    *
-   * @param hour hour from 0 through 24
+   * @param hour   hour from 0 through 24
    * @param minute minute from 0 to 59
    * @return represented time
    * @throws DateTimeException if the components are invalid
@@ -96,7 +98,7 @@ public final class Time implements Serializable, Comparable<Time>
   /**
    * Creates a time with second precision.
    *
-   * @param hour hour from 0 through 24
+   * @param hour   hour from 0 through 24
    * @param minute minute from 0 to 59
    * @param second second from 0 to 59
    * @return represented time
@@ -111,9 +113,9 @@ public final class Time implements Serializable, Comparable<Time>
    * Creates a millisecond-precision time. Hour 24 is valid only when every smaller component is
    * zero.
    *
-   * @param hour hour from 0 through 24
-   * @param minute minute from 0 to 59
-   * @param second second from 0 to 59
+   * @param hour        hour from 0 through 24
+   * @param minute      minute from 0 to 59
+   * @param second      second from 0 to 59
    * @param millisecond millisecond from 0 to 999
    * @return represented time
    * @throws DateTimeException if the components are invalid
@@ -192,7 +194,7 @@ public final class Time implements Serializable, Comparable<Time>
    *
    * @param text text to parse
    * @return parsed time
-   * @throws NullPointerException if {@code text} is null
+   * @throws NullPointerException                    if {@code text} is null
    * @throws java.time.format.DateTimeParseException if parsing fails
    */
   public static Time parse( String text )
@@ -203,11 +205,11 @@ public final class Time implements Serializable, Comparable<Time>
   /**
    * Parses time text using a pattern and current default locale.
    *
-   * @param text text to parse
+   * @param text    text to parse
    * @param pattern parsing pattern
    * @return parsed time
-   * @throws NullPointerException if either argument is null
-   * @throws IllegalArgumentException if the pattern is invalid
+   * @throws NullPointerException                    if either argument is null
+   * @throws IllegalArgumentException                if the pattern is invalid
    * @throws java.time.format.DateTimeParseException if parsing fails
    */
   public static Time parse( String text, String pattern )
@@ -341,7 +343,7 @@ public final class Time implements Serializable, Comparable<Time>
   /**
    * Adds a fixed-duration interval cyclically.
    *
-   * @param amount number of intervals to add
+   * @param amount   number of intervals to add
    * @param interval fixed-duration interval
    * @return adjusted stored time
    * @throws NullPointerException if {@code interval} is null
@@ -357,9 +359,11 @@ public final class Time implements Serializable, Comparable<Time>
    * The grid starts at {@code 00:00} and repeats within the stored day. For example,
    * {@code 10:37.startOf(HALF_HOUR)} is {@code 10:30}.
    *
-   * <p>An already aligned value is both the start and end of adjacent grid ranges, so this method
+   * <p>
+   * An already aligned value is both the start and end of adjacent grid ranges, so this method
    * returns {@code this}. This includes {@code 00:00}, interior boundaries such as {@code 10:30},
-   * and the explicitly stored endpoint {@code 24:00}.</p>
+   * and the explicitly stored endpoint {@code 24:00}.
+   * </p>
    *
    * @param interval fixed-duration alignment grid
    * @return the nearest aligned time at or before this time, or {@code this} when already aligned
@@ -380,9 +384,11 @@ public final class Time implements Serializable, Comparable<Time>
    * The grid starts at {@code 00:00} and repeats within the stored day. For example,
    * {@code 10:37.endOf(HALF_HOUR)} is {@code 11:00}.
    *
-   * <p>An already aligned value is both the start and end of adjacent grid ranges, so this method
+   * <p>
+   * An already aligned value is both the start and end of adjacent grid ranges, so this method
    * returns {@code this}; it does not advance to the next boundary. This includes {@code 00:00},
-   * interior boundaries such as {@code 10:30}, and the explicitly stored endpoint {@code 24:00}.</p>
+   * interior boundaries such as {@code 10:30}, and the explicitly stored endpoint {@code 24:00}.
+   * </p>
    *
    * @param interval fixed-duration alignment grid
    * @return the nearest aligned time at or after this time, or {@code this} when already aligned
@@ -428,7 +434,7 @@ public final class Time implements Serializable, Comparable<Time>
    * Tests membership in an inclusive, non-wrapping stored-time range.
    *
    * @param start inclusive lower bound
-   * @param end inclusive upper bound
+   * @param end   inclusive upper bound
    * @return whether this time is within the bounds
    * @throws NullPointerException if either bound is null
    */
@@ -473,9 +479,9 @@ public final class Time implements Serializable, Comparable<Time>
    *
    * @param pattern formatting pattern
    * @return formatted text
-   * @throws NullPointerException if {@code pattern} is null
+   * @throws NullPointerException     if {@code pattern} is null
    * @throws IllegalArgumentException if the pattern is invalid
-   * @throws DateTimeException if formatting fails, including for an unsupported field
+   * @throws DateTimeException        if formatting fails, including for an unsupported field
    */
   public String format( String pattern )
   {
@@ -490,7 +496,7 @@ public final class Time implements Serializable, Comparable<Time>
    * @param formatter formatter to use
    * @return formatted text
    * @throws NullPointerException if {@code formatter} is null
-   * @throws DateTimeException if formatting fails, including for an unsupported field
+   * @throws DateTimeException    if formatting fails, including for an unsupported field
    */
   public String format( DateTimeFormatter formatter )
   {

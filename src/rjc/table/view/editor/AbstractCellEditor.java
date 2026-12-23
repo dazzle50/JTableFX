@@ -100,8 +100,8 @@ abstract public class AbstractCellEditor
    * @param cell  non-null, prepared cell drawer containing the owning view, geometry, style and
    *              data indexes for the edit
    * @throws IllegalStateException if opening is attempted before an editor control has been set
-   * @throws NullPointerException if opening is attempted with a null cell, or an expanding field
-   *                              is given a null table status
+   * @throws NullPointerException  if opening is attempted with a null cell, or an expanding field
+   *                               is given a null table status
    */
   public void open( Object value, CellDrawer cell )
   {

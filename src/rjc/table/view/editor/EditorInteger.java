@@ -79,10 +79,10 @@ public class EditorInteger extends AbstractCellEditor
    * Sets the decimal format and integer input limit, with no fractional digits.
    * Existing text is not reformatted. Formatting uses root-locale symbols with grouping disabled.
    *
-   * @param format decimal format pattern
+   * @param format           decimal format pattern
    * @param maxIntegerDigits maximum integer digits, from 0 to 99 inclusive
    * @throws IllegalArgumentException if the digit limit is outside its range or the pattern is malformed
-   * @throws NullPointerException if {@code format} is null
+   * @throws NullPointerException     if {@code format} is null
    */
   public void setFormat( String format, int maxIntegerDigits )
   {

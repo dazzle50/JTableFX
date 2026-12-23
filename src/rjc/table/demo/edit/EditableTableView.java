@@ -47,8 +47,8 @@ public class EditableTableView extends TableView
   /**
    * Constructs an editable table view bound to the given data source.
    *
-   * @param data  the table data source
-   * @param name  the display name of this view
+   * @param data the table data source
+   * @param name the display name of this view
    */
   public EditableTableView( TableData data, String name )
   {
@@ -78,7 +78,7 @@ public class EditableTableView extends TableView
   /**
    * Returns the appropriate cell editor for the given cell, or {@code null} for read-only cells.
    *
-   * @param cell  the cell drawer describing the cell to be edited
+   * @param cell the cell drawer describing the cell to be edited
    * @return an {@link AbstractCellEditor} appropriate for the column type, or {@code null}
    */
   @Override

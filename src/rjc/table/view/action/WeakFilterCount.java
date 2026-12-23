@@ -30,15 +30,16 @@ package rjc.table.view.action;
  * indicates whether a count is active. {@link #increment} and {@link #decrement} each
  * perform a single inner-map operation via {@code merge} and {@code compute} respectively,
  * avoiding the double-lookup cost of a naive get-then-put approach.
+ * 
  * <pre>
- *   // Filter.java
- *   public static final WeakFilterCount&lt;TableView&gt; columnFilterCount = new WeakFilterCount&lt;&gt;();
- *   public static final WeakFilterCount&lt;TableView&gt; rowFilterCount    = new WeakFilterCount&lt;&gt;();
+ * // Filter.java
+ * public static final WeakFilterCount&lt;TableView&gt; columnFilterCount = new WeakFilterCount&lt;&gt;();
+ * public static final WeakFilterCount&lt;TableView&gt; rowFilterCount = new WeakFilterCount&lt;&gt;();
  *
- *   // call-site — no static wrapper methods needed
- *   Filter.columnFilterCount.increment( view, dataColumn );
- *   Filter.columnFilterCount.decrement( view, dataColumn );
- *   Filter.columnFilterCount.hasFilter( view, dataColumn );
+ * // call-site — no static wrapper methods needed
+ * Filter.columnFilterCount.increment( view, dataColumn );
+ * Filter.columnFilterCount.decrement( view, dataColumn );
+ * Filter.columnFilterCount.hasFilter( view, dataColumn );
  * </pre>
  *
  * @param <K> the owner key type (held via weak reference)

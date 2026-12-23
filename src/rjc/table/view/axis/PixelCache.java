@@ -77,10 +77,10 @@ public class PixelCache
    * Returns the cached pixel value at the specified index position.
    * 
    * @param index
-   *          The position in the cache to retrieve (must be >= 0 and < size)
+   *              The position in the cache to retrieve (must be >= 0 and < size)
    * @return The pixel value stored at the specified index
    * @throws IndexOutOfBoundsException
-   *           if index is negative or >= size
+   *                                   if index is negative or >= size
    */
   public int get( int index )
   {
@@ -98,7 +98,7 @@ public class PixelCache
    * capacity if necessary.
    * 
    * @param value
-   *          The pixel value to append to the cache
+   *              The pixel value to append to the cache
    */
   public void add( int value )
   {
@@ -116,7 +116,7 @@ public class PixelCache
    * are removed or resized, invalidating later cache entries.
    * 
    * @param newSize
-   *          The maximum size for the cache
+   *                The maximum size for the cache
    */
   public void truncate( int newSize )
   {
@@ -144,7 +144,7 @@ public class PixelCache
    * given pixel coordinate.
    * 
    * @param value
-   *          The pixel value to search for
+   *              The pixel value to search for
    * @return The index of the largest cached value <= value, or -1 if all cached values are greater
    *         than the target
    */

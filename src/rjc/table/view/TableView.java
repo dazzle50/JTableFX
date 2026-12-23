@@ -18,6 +18,8 @@
 
 package rjc.table.view;
 
+import java.util.List;
+
 import javafx.application.Platform;
 import javafx.scene.Node;
 import javafx.scene.control.ContextMenu;
@@ -28,10 +30,12 @@ import rjc.table.data.TableData;
 import rjc.table.data.TableData.DataChange;
 import rjc.table.signal.ObservablePosition;
 import rjc.table.signal.ObservableStatus.Level;
+import rjc.table.undo.IUndoCommand;
 import rjc.table.view.axis.TableAxis;
 import rjc.table.view.cell.CellDrawer;
 import rjc.table.view.cursor.Cursors;
 import rjc.table.view.cursor.ITableViewCursor;
+import rjc.table.view.cursor.RowReorderCursor;
 import rjc.table.view.cursor.SelectCursor;
 import rjc.table.view.editor.AbstractCellEditor;
 import rjc.table.view.events.KeyPressed;
@@ -44,73 +48,98 @@ import rjc.table.view.events.KeyTyped;
 /**
  * A scrollable table view component for visualising and interacting with tabular data models.
  * 
- * <p>TableView extends {@link TableViewComponents} to provide a complete table visualisation
+ * <p>
+ * TableView extends {@link TableViewComponents} to provide a complete table visualisation
  * system with support for scrolling, selection, editing, zooming, and user interaction through
  * mouse and keyboard events. The view is backed by a {@link TableData} model which provides
- * the table's size and content.</p>
+ * the table's size and content.
+ * </p>
  * 
- * <p><b>Key Features:</b></p>
+ * <p>
+ * <b>Key Features:</b>
+ * </p>
  * <ul>
- *   <li>Automatic synchronisation with underlying data model changes</li>
- *   <li>Efficient partial redrawing for modified cells, rows, or columns</li>
- *   <li>Customisable cell rendering via {@link CellDrawer}</li>
- *   <li>Optional cell editing support via {@link AbstractCellEditor}</li>
- *   <li>Mouse-based selection and interaction</li>
- *   <li>Keyboard navigation and shortcuts</li>
- *   <li>Horizontal and vertical scrollbars, with vertical mouse-wheel scrolling</li>
- *   <li>Zoom functionality</li>
- *   <li>Context menu support</li>
+ * <li>Automatic synchronisation with underlying data model changes</li>
+ * <li>Efficient partial redrawing for modified cells, rows, or columns</li>
+ * <li>Customisable cell rendering via {@link CellDrawer}</li>
+ * <li>Optional cell editing support via {@link AbstractCellEditor}</li>
+ * <li>Mouse-based selection and interaction</li>
+ * <li>Keyboard navigation and shortcuts</li>
+ * <li>Horizontal and vertical scrollbars, with vertical mouse-wheel scrolling</li>
+ * <li>Zoom functionality</li>
+ * <li>Context menu support</li>
  * </ul>
  * 
- * <p><b>Architecture:</b></p>
- * <p>The table view consists of several coordinated components:</p>
+ * <p>
+ * <b>Architecture:</b>
+ * </p>
+ * <p>
+ * The table view consists of several coordinated components:
+ * </p>
  * <ul>
- *   <li><b>Canvas</b> - renders the visible cells, headers and overlay</li>
- *   <li><b>Axes</b> - manage column and row sizing, positioning and visibility</li>
- *   <li><b>Scrollbars</b> - control which portion of the table is visible</li>
- *   <li><b>Selection</b> - tracks selected cells and ranges</li>
- *   <li><b>Cursor</b> - handles mouse interaction modes</li>
- *   <li><b>Positions</b> - track focus, select, and mouse cell positions</li>
+ * <li><b>Canvas</b> - renders the visible cells, headers and overlay</li>
+ * <li><b>Axes</b> - manage column and row sizing, positioning and visibility</li>
+ * <li><b>Scrollbars</b> - control which portion of the table is visible</li>
+ * <li><b>Selection</b> - tracks selected cells and ranges</li>
+ * <li><b>Cursor</b> - handles mouse interaction modes</li>
+ * <li><b>Positions</b> - track focus, select, and mouse cell positions</li>
  * </ul>
- * <p>Each view owns a context-menu handler for target resolution, popup selection, placement and
+ * <p>
+ * Each view owns a context-menu handler for target resolution, popup selection, placement and
  * popup lifetime. The view retains validation, editor completion and subclass hooks. Mouse requests
  * preserve selected groups or synchronously select a new target; keyboard requests classify the
- * complete visible selection without changing cell focus, anchor or pointer position.</p>
+ * complete visible selection without changing cell focus, anchor or pointer position.
+ * </p>
  * 
- * <p><b>Data Synchronisation:</b></p>
- * <p>The view automatically listens to the data model and updates efficiently:</p>
+ * <p>
+ * <b>Data Synchronisation:</b>
+ * </p>
+ * <p>
+ * The view automatically listens to the data model and updates efficiently:
+ * </p>
  * <ul>
- *   <li>Individual cell changes trigger single cell redraws</li>
- *   <li>Row/column changes trigger row/column redraws</li>
- *   <li>Table-wide changes trigger full redraws</li>
- *   <li>Row/column count changes trigger layout recalculation</li>
+ * <li>Individual cell changes trigger single cell redraws</li>
+ * <li>Row/column changes trigger row/column redraws</li>
+ * <li>Table-wide changes trigger full redraws</li>
+ * <li>Row/column count changes trigger layout recalculation</li>
  * </ul>
  * 
- * <p><b>Customisation:</b></p>
- * <p>Subclasses can customise behaviour by overriding:</p>
+ * <p>
+ * <b>Customisation:</b>
+ * </p>
+ * <p>
+ * Subclasses can customise behaviour by overriding:
+ * </p>
  * <ul>
- *   <li>{@link #getCellDrawer()} - to provide custom cell rendering</li>
- *   <li>{@link #getCellEditor(CellDrawer)} - to enable cell editing</li>
- *   <li>{@link #prepareContextMenu(ContextMenuEvent)}, {@link #contextMenuSelectionChanged(int, int)},
- *       {@link #buildContextMenu(int, int, boolean)} - to customise context menus while retaining
- *       the shared targeting, selection and popup lifecycle. A full override of
- *       {@link #openContextMenu(ContextMenuEvent)} takes responsibility for that lifecycle.</li>
- *   <li>{@link #addDataListeners()}, {@link #addMouseHandlers()}, {@link #addEventHandlers()}
- *       - to add additional event handling</li>
+ * <li>{@link #getCellDrawer()} - to provide custom cell rendering</li>
+ * <li>{@link #getCellEditor(CellDrawer)} - to enable cell editing</li>
+ * <li>{@link #prepareContextMenu(ContextMenuEvent)}, {@link #contextMenuSelectionChanged(int, int)},
+ * {@link #buildContextMenu(int, int, boolean)} - to customise context menus while retaining
+ * the shared targeting, selection and popup lifecycle. A full override of
+ * {@link #openContextMenu(ContextMenuEvent)} takes responsibility for that lifecycle.</li>
+ * <li>{@link #addDataListeners()}, {@link #addMouseHandlers()}, {@link #addEventHandlers()}
+ * - to add additional event handling</li>
  * </ul>
  * 
- * <p><b>Thread Safety:</b></p>
- * <p>This class is not thread-safe and must be used only on the JavaFX Application Thread.
- * Data model signals should be fired on the JavaFX thread to avoid threading violations.</p>
+ * <p>
+ * <b>Thread Safety:</b>
+ * </p>
+ * <p>
+ * This class is not thread-safe and must be used only on the JavaFX Application Thread.
+ * Data model signals should be fired on the JavaFX thread to avoid threading violations.
+ * </p>
  * 
- * <p><b>Example Usage:</b></p>
+ * <p>
+ * <b>Example Usage:</b>
+ * </p>
+ * 
  * <pre>{@code
  * TableData data = new MyTableData();
- * TableView view = new TableView(data, "myTable");
+ * TableView view = new TableView( data, "myTable" );
  * 
  * // Add to scene
- * Scene scene = new Scene(view, 800, 600);
- * stage.setScene(scene);
+ * Scene scene = new Scene( view, 800, 600 );
+ * stage.setScene( scene );
  * }</pre>
  * 
  * @see TableViewComponents
@@ -120,10 +149,32 @@ import rjc.table.view.events.KeyTyped;
  */
 public class TableView extends TableViewComponents
 {
+  // request for a row drop, expressed in pre-move view indexes
+  public record RowDrop( List<Integer> selectedViewRows, int insertionViewIndex, int targetViewRow,
+      boolean afterTarget )
+  {
+    /**************************************** constructor ******************************************/
+    public RowDrop
+    {
+      // keep the selection snapshot independent of subsequent changes to the supplied list
+      selectedViewRows = List.copyOf( selectedViewRows );
+    }
+  }
+
+  // applies an accepted row drop and returns its already-executed undo command
+  @FunctionalInterface
+  public interface RowDropHandler
+  {
+    /****************************************** handleDrop *****************************************/
+    // return null for a rejected drop or no-op, leaving the model unchanged
+    IUndoCommand handleDrop( RowDrop drop );
+  }
+
   private TableData                     m_data;               // data-model for table size and contents
   TableContextMenuBuilder               m_contextMenuBuilder; // per-view builder retained through reset
   private final TableContextMenuHandler m_contextMenuHandler; // menu targeting and popup lifetime
   private ITableViewCursor              m_primaryCursor;      // active primary gesture cursor
+  private RowDropHandler                m_rowDropHandler;     // optional application handler for row drops
   private boolean                       m_ignoreContextMenu;  // suppress popup during primary gesture
   private long                          m_selectRevision;     // latest select-cell or menu revision
   private long                          m_selectionRevision;  // latest explicit selection revision
@@ -154,6 +205,20 @@ public class TableView extends TableViewComponents
     addEventHandlers();
   }
 
+  /*************************************** setRowDropHandler *************************************/
+  public void setRowDropHandler( RowDropHandler handler )
+  {
+    // register the application handler or restore built-in reordering with null
+    m_rowDropHandler = handler;
+  }
+
+  /*************************************** getRowDropHandler *************************************/
+  public RowDropHandler getRowDropHandler()
+  {
+    // return the handler to capture when the next row gesture begins
+    return m_rowDropHandler;
+  }
+
   /******************************************* resize ********************************************/
   /**
    * Called by the layout system when this node should be resized to the specified dimensions.
@@ -162,8 +227,8 @@ public class TableView extends TableViewComponents
    * Recalculates component layout only if the integer allocated width or height changes; fractional
    * dimensions are still retained by the underlying Region.
    *
-   * @param width   the target layout width
-   * @param height  the target layout height
+   * @param width  the target layout width
+   * @param height the target layout height
    */
   @Override
   public void resize( double width, double height )
@@ -219,8 +284,10 @@ public class TableView extends TableViewComponents
    * and release dispatch. Secondary events do not enter primary selection/resize/reorder handlers;
    * menu opening occurs through the separate context-menu request event.
    *
-   * <p>Called during construction. Overrides extending these interactions should preserve the
-   * superclass handlers and delegate retained events once.</p>
+   * <p>
+   * Called during construction. Overrides extending these interactions should preserve the
+   * superclass handlers and delegate retained events once.
+   * </p>
    */
   protected void addMouseHandlers()
   {
@@ -326,12 +393,16 @@ public class TableView extends TableViewComponents
    * zoom and keyboard input. These handlers coordinate the view's response to user actions
    * and system events.
    *
-   * <p>Select-cell changes queue area updates with position and selection revisions, so synchronous
+   * <p>
+   * Select-cell changes queue area updates with position and selection revisions, so synchronous
    * menu preparation or later commands can invalidate obsolete work. Selection redraw remains
-   * deferred. Mouse-position changes update the endpoint only for the active primary cursor.</p>
+   * deferred. Mouse-position changes update the endpoint only for the active primary cursor.
+   * </p>
    *
-   * <p>Called during construction; overrides extending the standard behaviour should retain the
-   * superclass listener and keyboard-handler setup.</p>
+   * <p>
+   * Called during construction; overrides extending the standard behaviour should retain the
+   * superclass listener and keyboard-handler setup.
+   * </p>
    */
   protected void addEventHandlers()
   {
@@ -417,6 +488,10 @@ public class TableView extends TableViewComponents
     // end any active cell editing as view state has changed
     AbstractCellEditor.endEditing();
 
+    // refresh the custom row marker through the cursor that owns the primary gesture
+    if ( m_primaryCursor instanceof RowReorderCursor cursor && cursor.refreshRowDrop( this ) )
+      return;
+
     // notify cursor that table has been modified
     if ( getCursor() instanceof ITableViewCursor cursor )
       cursor.tableModified();
@@ -479,8 +554,10 @@ public class TableView extends TableViewComponents
    * already identify a valid body cell. A null editor or rejected opening value leaves editing
    * unchanged; this preflight is not a model-acceptance or commit check.
    *
-   * <p>Does not finish another active edit first: {@link AbstractCellEditor#open(Object, CellDrawer)}
-   * declines to open while an editor is active. Editor-specific conversion failures propagate.</p>
+   * <p>
+   * Does not finish another active edit first: {@link AbstractCellEditor#open(Object, CellDrawer)}
+   * declines to open while an editor is active. Editor-specific conversion failures propagate.
+   * </p>
    * 
    * @param value the existing cell value or a typed starter value for replacement editing
    */
@@ -525,14 +602,18 @@ public class TableView extends TableViewComponents
    * region and focus without moving the pointer or scrolling. Override the narrower preparation,
    * selection-notification and construction hooks to retain this shared lifecycle.
    *
-   * <p>Editor-owned requests and mouse requests outside the canvas are left unhandled. Requests
+   * <p>
+   * Editor-owned requests and mouse requests outside the canvas are left unhandled. Requests
    * during an active primary gesture are consumed without opening a replacement popup. Other table
    * requests are consumed, validated and dismiss the old popup, including when rejected or when
-   * construction returns no items. Validation precedes default editor completion and focus changes.</p>
+   * construction returns no items. Validation precedes default editor completion and focus changes.
+   * </p>
    *
-   * <p>Targets are resolved after editing completes. New mouse selections are established before
+   * <p>
+   * Targets are resolved after editing completes. New mouse selections are established before
    * construction; keyboard requests preserve selection and use a selected header member or usable
-   * body focus for targeting. Keyboard placement is clamped to the canvas without scrolling.</p>
+   * body focus for targeting. Keyboard placement is clamped to the canvas without scrolling.
+   * </p>
    * 
    * @param event the context menu event containing screen coordinates
    */
@@ -588,7 +669,7 @@ public class TableView extends TableViewComponents
    * menu construction. Not called for preserved selections or keyboard requests. The default does
    * nothing; overrides can record selection origin without replacing the common selection policy.
    *
-   * @param viewRow the trigger row view index, or {@link TableAxis#HEADER} for a column header
+   * @param viewRow    the trigger row view index, or {@link TableAxis#HEADER} for a column header
    * @param viewColumn the trigger column view index, or {@link TableAxis#HEADER} for a row header
    */
   protected void contextMenuSelectionChanged( int viewRow, int viewColumn )
@@ -603,11 +684,13 @@ public class TableView extends TableViewComponents
    * the configured builder. Coordinates identify the menu region and do not themselves grant a
    * selection-only command a fallback target.
    *
-   * <p>Overrides supply contents; the shared lifecycle owns display, dismissal and event consumption.
-   * Return a fresh menu for the request, or null/an empty menu to suppress display.</p>
+   * <p>
+   * Overrides supply contents; the shared lifecycle owns display, dismissal and event consumption.
+   * Return a fresh menu for the request, or null/an empty menu to suppress display.
+   * </p>
    *
-   * @param viewRow the body row index or header/trailing-space sentinel
-   * @param viewColumn the body column index or header/trailing-space sentinel
+   * @param viewRow         the body row index or header/trailing-space sentinel
+   * @param viewColumn      the body column index or header/trailing-space sentinel
    * @param keyboardTrigger true for a keyboard request; false for a mouse request
    * @return the constructed menu, or null to suppress display
    */
@@ -618,10 +701,11 @@ public class TableView extends TableViewComponents
 
   /**************************************** setBusyState *****************************************/
   /**
-   * Sets the busy state of the scene containing this table-view, updating the mouse cursor and 
+   * Sets the busy state of the scene containing this table-view, updating the mouse cursor and
    * observable status accordingly.
    *
-   * <p>When entering busy state, this node's own cursor is cleared ({@code null}) so the
+   * <p>
+   * When entering busy state, this node's own cursor is cleared ({@code null}) so the
    * scene-level wait cursor takes visual precedence. On exit, the scene cursor is set to its
    * default and {@link #getMouseCell()} schedules a hover-cursor refresh using stored coordinates.
    * Requires an attached scene and a status object assigned to the view.

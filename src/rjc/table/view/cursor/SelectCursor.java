@@ -30,8 +30,10 @@ import rjc.table.view.TableScrollBar.Animation;
  * Uses the shared event/view state maintained by {@link AbstractCursor}; the owning table must
  * route matching primary-gesture events to the active cursor on the JavaFX Application Thread.
  *
- * <p>Dragging updates mouse position and scrolling. {@link #checkSelectPosition()} updates the
- * select-cell endpoint; the table's position listeners perform the selection-area update.</p>
+ * <p>
+ * Dragging updates mouse position and scrolling. {@link #checkSelectPosition()} updates the
+ * select-cell endpoint; the table's position listeners perform the selection-area update.
+ * </p>
  */
 public class SelectCursor extends AbstractCursor
 {
@@ -41,8 +43,8 @@ public class SelectCursor extends AbstractCursor
    * Creates a selection cursor using an image resource resolved relative to {@link Cursors}.
    *
    * @param imageFile the cursor image resource name
-   * @param xHotspot the horizontal hotspot in image pixels
-   * @param yHotspot the vertical hotspot in image pixels
+   * @param xHotspot  the horizontal hotspot in image pixels
+   * @param yHotspot  the vertical hotspot in image pixels
    */
   public SelectCursor( String imageFile, int xHotspot, int yHotspot )
   {

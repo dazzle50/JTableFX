@@ -35,15 +35,19 @@ import rjc.table.view.cursor.Cursors;
  * column header, row header, or body cells) and whether a resize or reorder operation is
  * being indicated.
  *
- * <p>Direct calls to {@link #setPosition(int, int)} are prohibited; use
+ * <p>
+ * Direct calls to {@link #setPosition(int, int)} are prohibited; use
  * {@link #setXY(int, int, boolean)}, {@link #refreshXY(int, int, boolean)} or {@link #setInvalid()}
  * instead. Cached hit testing is suitable for ordinary movement; use {@code refreshXY()} when
- * layout may have changed beneath a stationary pointer.</p>
+ * layout may have changed beneath a stationary pointer.
+ * </p>
  *
- * <p>Coordinates use view-local layout pixels, not screen/device pixels. Region classification uses
+ * <p>
+ * Coordinates use view-local layout pixels, not screen/device pixels. Region classification uses
  * table content and header extents; it does not exclude scrollbars or other positions outside the
  * canvas viewport. Callers opening table menus must perform that canvas check separately. Use on
- * the JavaFX Application Thread.</p>
+ * the JavaFX Application Thread.
+ * </p>
  *
  * @see ObservablePosition
  * @see TableView
@@ -82,8 +86,10 @@ public class MousePosition extends ObservablePosition
   /**
    * Unsupported operation — direct position assignment is prohibited for this class.
    *
-   * <p>Use {@link #setXY(int, int, boolean)} to update from mouse coordinates, or
-   * {@link #setInvalid()} to mark the position as invalid.</p>
+   * <p>
+   * Use {@link #setXY(int, int, boolean)} to update from mouse coordinates, or
+   * {@link #setInvalid()} to mark the position as invalid.
+   * </p>
    *
    * @param columnIndex ignored
    * @param rowIndex    ignored
@@ -118,9 +124,11 @@ public class MousePosition extends ObservablePosition
    * Thread without updating the view cursor. Invalidates cached boundaries immediately; the queued
    * callback reads the latest stored x-y coordinates when it runs, rather than capturing a snapshot.
    *
-   * <p>Call this after a structural change (e.g. column/row resize or scroll) that may have
+   * <p>
+   * Call this after a structural change (e.g. column/row resize or scroll) that may have
    * moved the cell boundaries beneath the stationary mouse pointer. Use
-   * {@link #refreshXY(int, int, boolean)} for an immediate fresh calculation.</p>
+   * {@link #refreshXY(int, int, boolean)} for an immediate fresh calculation.
+   * </p>
    */
   public void revalidatePosition()
   {
@@ -136,8 +144,10 @@ public class MousePosition extends ObservablePosition
    * on the JavaFX Application Thread. Invalidates cached boundaries immediately; the queued callback
    * uses the latest stored x-y coordinates when it runs.
    *
-   * <p>Use in preference to {@link #revalidatePosition()} when the cursor appearance may also
-   * have been invalidated, e.g. after a selection change.</p>
+   * <p>
+   * Use in preference to {@link #revalidatePosition()} when the cursor appearance may also
+   * have been invalidated, e.g. after a selection change.
+   * </p>
    */
   public void revalidateCursor()
   {
@@ -154,13 +164,15 @@ public class MousePosition extends ObservablePosition
    * boundaries. Optionally refreshes the view cursor to reflect the new hover region.
    * Position observers are notified synchronously if the row or column index changes.
    *
-   * <p>When recalculated, negative coordinates map to {@link TableAxis#BEFORE}; header coordinates map to
+   * <p>
+   * When recalculated, negative coordinates map to {@link TableAxis#BEFORE}; header coordinates map to
    * {@link TableAxis#HEADER}; coordinates at or beyond the corresponding content extent map to
-   * {@link TableAxis#AFTER}. These classifications are independent of the canvas viewport.</p>
+   * {@link TableAxis#AFTER}. These classifications are independent of the canvas viewport.
+   * </p>
    *
-   * @param x             the mouse x coordinate in view-local pixels
-   * @param y             the mouse y coordinate in view-local pixels
-   * @param updateCursor  {@code true} to invoke {@link #setCursor()} after updating the position
+   * @param x            the mouse x coordinate in view-local pixels
+   * @param y            the mouse y coordinate in view-local pixels
+   * @param updateCursor {@code true} to invoke {@link #setCursor()} after updating the position
    */
   public void setXY( int x, int y, boolean updateCursor )
   {
@@ -249,8 +261,8 @@ public class MousePosition extends ObservablePosition
    * even when the pointer remains within its old cached cell. Position notifications still depend
    * on the resulting indexes changing.
    *
-   * @param x the mouse x coordinate in view-local layout pixels
-   * @param y the mouse y coordinate in view-local layout pixels
+   * @param x            the mouse x coordinate in view-local layout pixels
+   * @param y            the mouse y coordinate in view-local layout pixels
    * @param updateCursor true to refresh the hover cursor after updating the position
    */
   public void refreshXY( int x, int y, boolean updateCursor )
@@ -267,18 +279,20 @@ public class MousePosition extends ObservablePosition
    * Uses stored pixel coordinates and cached cell edges; it does not independently validate
    * whether the position lies on the canvas.
    *
-   * <p>Cursor selection precedence:</p>
+   * <p>
+   * Cursor selection precedence:
+   * </p>
    * <ol>
-   *   <li>If the scene already shows a {@link Cursors#WAIT} cursor, no change is made.</li>
-   *   <li>Header corner cell → {@link Cursors#CORNER_CELL}.</li>
-   *   <li>At or beyond the content's right or bottom edge → {@link Cursors#DEFAULT}.</li>
-   *   <li>Column header — near a resizable edge → {@link Cursors#COLUMNS_RESIZE};
-   *       selected column → {@link Cursors#COLUMNS_REORDER};
-   *       otherwise → {@link Cursors#COLUMNS_HOVER}.</li>
-   *   <li>Row header — near a resizable edge → {@link Cursors#ROWS_RESIZE};
-   *       selected row → {@link Cursors#ROWS_REORDER};
-   *       otherwise → {@link Cursors#ROWS_HOVER}.</li>
-   *   <li>Table body → {@link Cursors#CELLS_HOVER}.</li>
+   * <li>If the scene already shows a {@link Cursors#WAIT} cursor, no change is made.</li>
+   * <li>Header corner cell → {@link Cursors#CORNER_CELL}.</li>
+   * <li>At or beyond the content's right or bottom edge → {@link Cursors#DEFAULT}.</li>
+   * <li>Column header — near a resizable edge → {@link Cursors#COLUMNS_RESIZE};
+   * selected column → {@link Cursors#COLUMNS_REORDER};
+   * otherwise → {@link Cursors#COLUMNS_HOVER}.</li>
+   * <li>Row header — near a resizable edge → {@link Cursors#ROWS_RESIZE};
+   * selected row → {@link Cursors#ROWS_REORDER};
+   * otherwise → {@link Cursors#ROWS_HOVER}.</li>
+   * <li>Table body → {@link Cursors#CELLS_HOVER}.</li>
    * </ol>
    */
   private void setCursor()

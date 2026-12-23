@@ -41,9 +41,11 @@ import java.util.regex.Pattern;
  * millisecond offsets are applied cyclically to the reference time. Compact numeric input accepts
  * one or two digits as an hour, three or four as {@code HHmm}, and five or six as {@code HHmmss}.
  *
- * <p>Each intelligent {@link #parse(String)} call reads the configured clock exactly once.
+ * <p>
+ * Each intelligent {@link #parse(String)} call reads the configured clock exactly once.
  * Configured patterns are tried in insertion order before compact numeric and built-in forms. The
- * explicit {@code 24:00} stored endpoint is retained.</p>
+ * explicit {@code 24:00} stored endpoint is retained.
+ * </p>
  */
 public final class TimeParser
 {
@@ -100,7 +102,7 @@ public final class TimeParser
    *
    * @param text text to parse
    * @return parsed stored time
-   * @throws NullPointerException if {@code text} is null
+   * @throws NullPointerException   if {@code text} is null
    * @throws DateTimeParseException if no supported interpretation succeeds
    */
   public Time parse( String text )
@@ -113,12 +115,12 @@ public final class TimeParser
    * operation does not read the clock and accepts exact {@code 24:00} where the fields permit it.
    * Parsed precision below one millisecond is truncated.
    *
-   * @param text text to parse
+   * @param text    text to parse
    * @param pattern parsing pattern
    * @return parsed stored time
-   * @throws NullPointerException if either argument is null
+   * @throws NullPointerException     if either argument is null
    * @throws IllegalArgumentException if the pattern is invalid
-   * @throws DateTimeParseException if the text cannot resolve to a valid stored time
+   * @throws DateTimeParseException   if the text cannot resolve to a valid stored time
    */
   public Time parse( String text, String pattern )
   {

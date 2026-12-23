@@ -22,11 +22,11 @@ package rjc.table.data;
 /************************** Interface for swapping columns in table data *************************/
 /*************************************************************************************************/
 
-/**  
+/**
  * Provides interface for {@link TableData} implementations that support column swapping,
  * enabling data-level column reordering and sorting directly within the data model.
- *   
- * @see IDataSwapRows  
+ * 
+ * @see IDataSwapRows
  */
 public interface IDataSwapColumns
 {

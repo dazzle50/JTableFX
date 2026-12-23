@@ -67,7 +67,7 @@ public class ObservableStatus implements ISignal
    * Creates an observable status with the specified severity and message.
    * 
    * @param severity the initial severity level
-   * @param msg the initial text message
+   * @param msg      the initial text message
    */
   public ObservableStatus( Level severity, String msg )
   {
@@ -82,7 +82,7 @@ public class ObservableStatus implements ISignal
    * If either value changes, cancels any pending timer and signals all listeners.
    * 
    * @param severity the new severity level
-   * @param msg the new text message
+   * @param msg      the new text message
    */
   public void update( Level severity, String msg )
   {

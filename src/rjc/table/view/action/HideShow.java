@@ -32,9 +32,11 @@ import rjc.table.view.TableView;
  * Hide uses the triggered member unless it is fully selected, in which case it uses the selected
  * group. Unhide additionally reveals all hidden members when every visible member is fully selected.
  *
- * <p>Commands resolve view indexes through the corresponding axis and execute during construction;
+ * <p>
+ * Commands resolve view indexes through the corresponding axis and execute during construction;
  * only commands that changed visibility enter the view's undo stack. These actions do not prepare
- * selection, validate a popup request or finish editing. Call on the JavaFX Application Thread.</p>
+ * selection, validate a popup request or finish editing. Call on the JavaFX Application Thread.
+ * </p>
  */
 public class HideShow
 {
@@ -44,7 +46,7 @@ public class HideShow
    * coverage. A selected-index result of null expands to all currently visible rows. Only actual
    * visibility changes are recorded by the undo command.
    * 
-   * @param view the owning table view
+   * @param view    the owning table view
    * @param viewRow a valid body row view index, used as the fallback or selected-group anchor
    * @return true if a visibility change was recorded on the undo stack; false if no row changed
    */
@@ -79,7 +81,7 @@ public class HideShow
    * coverage. A selected-index result of null expands to all currently visible columns. Only actual
    * visibility changes are recorded by the undo command.
    *
-   * @param view the owning table view
+   * @param view       the owning table view
    * @param viewColumn a valid body column view index, used as the fallback or selected-group anchor
    * @return true if a visibility change was recorded on the undo stack; false if no column changed
    */
@@ -113,7 +115,7 @@ public class HideShow
    * Unhides selected hidden columns. If the selected-index result is null or every visible column
    * is fully selected, unhides every hidden column, including members outside explicit selection.
    * This convenience does not expand selection membership for other commands such as Delete.
-   *  
+   * 
    * @param view the owning table view
    * @return true if an unhide command was recorded; false if no column became visible
    */
@@ -134,7 +136,7 @@ public class HideShow
    * Unhides selected hidden rows. If the selected-index result is null or every visible row is
    * fully selected, unhides every hidden row, including members outside explicit selection.
    * This convenience does not expand selection membership for other commands such as Delete.
-   *  
+   * 
    * @param view the owning table view
    * @return true if an unhide command was recorded; false if no row became visible
    */

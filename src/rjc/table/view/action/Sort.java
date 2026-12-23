@@ -115,10 +115,12 @@ public class Sort
    * semantics, stable ordering, sentinel-value placement, threading rules, and
    * undo-command construction.
    *
-   * <p>The {@code orientation} parameter together with the derived {@code reorderAxis}
+   * <p>
+   * The {@code orientation} parameter together with the derived {@code reorderAxis}
    * and {@code keyAxis} provides the minimal axis accessor abstraction required.
    * Both axes expose the identical contract {@code getAllVisible()} and
-   * {@code getDataIndex(int)}.</p>
+   * {@code getDataIndex(int)}.
+   * </p>
    *
    * @param view        the table view to sort
    * @param orientation VERTICAL to sort rows by a column; HORIZONTAL to sort columns by a row
