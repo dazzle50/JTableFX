@@ -19,6 +19,8 @@
 package rjc.table.view.cursor;
 
 import java.util.Arrays;
+import java.util.List;
+import java.util.function.Consumer;
 
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
@@ -36,11 +38,18 @@ public class RowReorderCursor extends AbstractReorderCursor
 {
   private TableView      m_dropView;      // view that owns the custom gesture
   private RowDropHandler m_dropHandler;   // handler captured when the gesture began
-  private int[]          m_dropSelection; // sorted view rows captured on press, null if ineligible
+  private RowSnapshot    m_dropSelection; // source snapshot captured on press, null if ineligible
+  private RowSnapshot    m_preview;       // preview snapshot captured on first drag, null if empty
   private boolean        m_dropDragged;   // whether a primary drag event has arrived
   private int            m_dropY;         // latest pointer position for scroll updates
   private int            m_targetRow;     // visible row whose edge is displayed, or invalid
+  private int            m_targetDataRow; // data index of the displayed target
   private boolean        m_afterTarget;   // whether the marker is on the lower edge
+
+  // view rows paired with their data indexes for detecting stale mappings
+  private record RowSnapshot( List<Integer> viewRows, int[] dataRows )
+  {
+  }
 
   /**************************************** constructor ******************************************/
   public RowReorderCursor( String imageFile, int xHotspot, int yHotspot )
@@ -52,50 +61,42 @@ public class RowReorderCursor extends AbstractReorderCursor
   @Override
   public void handlePressed( MouseEvent event )
   {
-    // capture the press unless another view already owns the custom row gesture
+    // start the built-in reorder only while the custom gesture has no owner
     if ( m_dropView != null )
       return;
     extractDetails( event );
     m_view.requestFocus();
-
-    // if primary mouse button not pressed, don't do anything else
-    if ( m_button != MouseButton.PRIMARY )
-      return;
-
-    // capture the handler and selection without normalizing the custom selection
-    var handler = m_view.getRowDropHandler();
-    if ( handler == null )
-    {
+    if ( m_button == MouseButton.PRIMARY )
       startVertical();
-      return;
-    }
+  }
 
-    m_dropView = m_view;
-    m_dropHandler = handler;
-    m_targetRow = TableAxis.INVALID;
-    var selection = m_view.getSelection();
+  /**************************************** startRowDrop *****************************************/
+  public boolean startRowDrop( MouseEvent event, RowDropHandler handler )
+  {
+    // capture the custom press without normalizing its selection
+    if ( m_dropView != null )
+      return false;
+
+    extractDetails( event );
+    var view = m_view;
+    var selection = view.getSelection();
     var rows = selection.getSelectedRows();
     if ( rows != null && rows.size() != 0 && !selection.areAllVisibleRowsSelected() )
-      m_dropSelection = rows.toSortedArray();
+      m_dropSelection = captureRows( view.getRowsAxis(), Arrays.stream( rows.toSortedArray() ).boxed().toList() );
+
+    m_dropView = view;
+    m_dropHandler = handler;
+    m_targetRow = TableAxis.INVALID;
+    return true;
   }
 
   /**************************************** handleDragged ****************************************/
   @Override
   public void handleDragged( MouseEvent event )
   {
-    // update the custom gesture using the pointer and view that own it
+    // only the legacy path uses the current shared pointer state
     if ( m_dropView != null )
-    {
-      if ( event.getSource() == m_dropView && m_dropSelection != null )
-      {
-        m_dropDragged = true;
-        m_dropY = (int) event.getY();
-        checkScrollingY( m_dropView, m_dropY );
-        updateDropMarker();
-        m_dropView.getMouseCell().setXY( (int) event.getX(), m_dropY, false );
-      }
       return;
-    }
 
     // user changing insert point
     m_x = (int) event.getX();
@@ -103,6 +104,45 @@ public class RowReorderCursor extends AbstractReorderCursor
     checkScrollingY();
     dragVertical( m_y );
     m_mouseCell.setXY( m_x, m_y, false );
+  }
+
+  /***************************************** dragRowDrop *****************************************/
+  public boolean dragRowDrop( MouseEvent event, Consumer<List<Integer>> showPreview )
+  {
+    // update the custom gesture using the pointer and view that own it
+    var view = m_dropView;
+    if ( event.getSource() != view || m_dropSelection == null )
+      return true;
+
+    m_dropY = (int) event.getY();
+    if ( !m_dropDragged )
+    {
+      if ( hasStaleRowDrop( view ) )
+        return false;
+      m_dropDragged = true;
+
+      // the callback may change the data or detach the view, cancelling the gesture
+      var preview = m_dropHandler.previewRows( m_dropSelection.viewRows() );
+      if ( !ownsRowDrop( view ) )
+        return false;
+      if ( !preview.isEmpty() )
+      {
+        m_preview = captureRows( view.getRowsAxis(), preview );
+        showPreview.accept( m_preview.viewRows() );
+      }
+    }
+
+    checkScrollingY( view, m_dropY );
+
+    // a scroll notification can commit an edit that cancels the gesture
+    if ( !ownsRowDrop( view ) )
+    {
+      view.getVerticalScrollBar().stopAnimationStartEnd();
+      return false;
+    }
+    updateDropMarker();
+    view.getMouseCell().setXY( (int) event.getX(), m_dropY, false );
+    return true;
   }
 
   /*************************************** handleReleased ****************************************/
@@ -123,23 +163,82 @@ public class RowReorderCursor extends AbstractReorderCursor
     var rows = m_dropSelection;
     int target = m_targetRow;
     boolean after = m_afterTarget;
+    boolean valid = !hasStaleRowDrop( view ) && view.getRowsAxis().isVisible( target );
 
     // clear ownership and feedback before application code can change the view
-    m_dropView = null;
-    m_dropHandler = null;
-    m_dropSelection = null;
-    m_dropDragged = false;
-    m_targetRow = TableAxis.INVALID;
-    view.remove( m_line );
-    view.getVerticalScrollBar().stopAnimationStartEnd();
-
-    if ( view.getRowsAxis().isVisible( target ) )
+    clearRowDrop();
+    if ( valid )
     {
-      var drop = new RowDrop( Arrays.stream( rows ).boxed().toList(), after ? target + 1 : target, target, after );
+      var drop = new RowDrop( rows.viewRows(), after ? target + 1 : target, target, after );
       var command = handler.handleDrop( drop );
       if ( command != null && !view.getUndoStack().push( command ) )
         throw new IllegalStateException( "Row drop handler returned an invalid undo command" );
     }
+  }
+
+  /**************************************** ownsRowDrop ******************************************/
+  public boolean ownsRowDrop( TableView view )
+  {
+    // check ownership of the shared cursor's custom gesture
+    return view == m_dropView;
+  }
+
+  /*************************************** hasStaleRowDrop ***************************************/
+  public boolean hasStaleRowDrop( TableView view )
+  {
+    // only check mappings for the view that captured eligible source rows
+    if ( !ownsRowDrop( view ) || m_dropSelection == null )
+      return false;
+
+    var axis = view.getRowsAxis();
+    return mappingChanged( axis, m_dropSelection ) || mappingChanged( axis, m_preview )
+        || m_targetRow != TableAxis.INVALID && axis.getDataIndex( m_targetRow ) != m_targetDataRow;
+  }
+
+  /***************************************** captureRows *****************************************/
+  private RowSnapshot captureRows( TableAxis axis, List<Integer> suppliedRows )
+  {
+    // record the original mapping of strictly ascending body rows, including hidden rows
+    var rows = List.copyOf( suppliedRows );
+    int[] dataRows = new int[rows.size()];
+    int previous = TableAxis.HEADER;
+    for ( int index = 0; index < dataRows.length; index++ )
+    {
+      int row = rows.get( index );
+      if ( row <= previous || row >= axis.getCount() )
+        throw new IllegalArgumentException( "Row drop rows must be distinct, ascending view indexes" );
+      dataRows[index] = axis.getDataIndex( row );
+      previous = row;
+    }
+    return new RowSnapshot( rows, dataRows );
+  }
+
+  /**************************************** mappingChanged ***************************************/
+  private boolean mappingChanged( TableAxis axis, RowSnapshot snapshot )
+  {
+    // compare only the captured rows so an unrelated remapping can leave the drag active
+    if ( snapshot == null )
+      return false;
+    var rows = snapshot.viewRows();
+    for ( int index = 0; index < rows.size(); index++ )
+      if ( axis.getDataIndex( rows.get( index ) ) != snapshot.dataRows()[index] )
+        return true;
+    return false;
+  }
+
+  /**************************************** clearRowDrop *****************************************/
+  public void clearRowDrop()
+  {
+    // release ownership before removing the marker and stopping edge scrolling
+    var view = m_dropView;
+    m_dropView = null;
+    m_dropHandler = null;
+    m_dropSelection = null;
+    m_preview = null;
+    m_dropDragged = false;
+    m_targetRow = TableAxis.INVALID;
+    view.remove( m_line );
+    view.getVerticalScrollBar().stopAnimationStartEnd();
   }
 
   /**************************************** tableModified ****************************************/
@@ -158,7 +257,7 @@ public class RowReorderCursor extends AbstractReorderCursor
   public boolean refreshRowDrop( TableView view )
   {
     // refresh only the view that owns the custom primary gesture
-    if ( view != m_dropView )
+    if ( !ownsRowDrop( view ) )
       return false;
     if ( m_dropDragged )
       updateDropMarker();
@@ -191,6 +290,7 @@ public class RowReorderCursor extends AbstractReorderCursor
       if ( upper < bottom && lower > top && top <= edge && edge <= bottom )
       {
         m_targetRow = row;
+        m_targetDataRow = axis.getDataIndex( row );
         m_afterTarget = after;
         prepareVerticalMarker( view );
         m_line.setStartY( edge );

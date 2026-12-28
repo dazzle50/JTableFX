@@ -19,6 +19,7 @@
 package rjc.table.view;
 
 import java.util.ArrayList;
+import java.util.List;
 import java.util.function.IntConsumer;
 
 import javafx.scene.canvas.Canvas;
@@ -48,6 +49,7 @@ public class TableOverlay extends Canvas
 {
   private TableView       m_view;
   private GraphicsContext m_gc;
+  private List<int[]>     m_previewAreas = List.of(); // full-row runs drawn during a custom drag
 
   /**************************************** constructor ******************************************/
   /**
@@ -74,6 +76,26 @@ public class TableOverlay extends Canvas
     return m_view;
   }
 
+  /*************************************** setRowDropPreview *************************************/
+  void setRowDropPreview( List<Integer> rows )
+  {
+    // build contiguous full-row areas once per preview snapshot
+    if ( rows.isEmpty() && m_previewAreas.isEmpty() )
+      return;
+
+    var areas = new ArrayList<int[]>();
+    for ( int row : rows )
+    {
+      if ( !areas.isEmpty() && areas.getLast()[3] + 1 == row )
+        areas.getLast()[3] = row;
+      else
+        areas.add( new int[] { TableAxis.FIRSTCELL, row, TableAxis.AFTER - 1, row } );
+    }
+
+    m_previewAreas = areas;
+    redrawNow();
+  }
+
   /****************************************** redrawNow ******************************************/
   /**
    * Redraws the entire overlay immediately.
@@ -93,7 +115,7 @@ public class TableOverlay extends Canvas
     m_gc.clip();
 
     // draw selected areas and focus cell (with clipping)
-    highlightSelectedAreas( m_view.getSelection().getAreas() );
+    highlightSelectedAreas( m_previewAreas.isEmpty() ? m_view.getSelection().getAreas() : m_previewAreas );
     highlightFocusCell( m_view.getFocusCell() );
 
     // remove the clipping
@@ -332,8 +354,9 @@ public class TableOverlay extends Canvas
    *
    * @param areas list of selected areas, each as {@code [colMin, rowMin, colMax, rowMax]}
    */
-  private void highlightSelectedAreas( ArrayList<int[]> areas )
+  private void highlightSelectedAreas( List<int[]> areas )
   {
+    // draw selection or preview areas using the current axis geometry
     Color fill = m_view.isFocused() ? Colours.SELECTED_HIGHLIGHT : Colours.SELECTED_HIGHLIGHT_UNFOCUSED;
     m_gc.setFill( fill );
     m_gc.setStroke( Colours.SELECTED_BORDER );
@@ -344,14 +367,19 @@ public class TableOverlay extends Canvas
 
     for ( var area : areas )
     {
+      // a run containing only hidden rows has no height and must leave no border
+      int y = m_view.getRowStartY( area[1] );
+      int endY = m_view.getRowStartY( area[3] + 1 );
+      if ( y == endY )
+        continue;
+
       // limit highlighted area to avoid drawing overflow artifacts on large tables
       int x = m_view.getColumnStartX( area[0] );
       x = x < MIN_COORD ? MIN_COORD : x;
-      int y = m_view.getRowStartY( area[1] );
       y = y < MIN_COORD ? MIN_COORD : y;
       int w = m_view.getColumnStartX( area[2] + 1 ) - x;
       w = w > MAX_COORD ? MAX_COORD : w;
-      int h = m_view.getRowStartY( area[3] + 1 ) - y;
+      int h = endY - y;
       h = h > MAX_COORD ? MAX_COORD : h;
 
       m_gc.fillRect( x, y, w - 1, h - 1 );

@@ -130,6 +130,7 @@ public class TableAxis implements IListener
     m_defaultSize = 100;
     m_minimumSize = 20;
     m_headerSize = 50;
+    mappingChanged();
   }
 
   /******************************************** slot *********************************************/
@@ -449,6 +450,7 @@ public class TableAxis implements IListener
 
     // invalidate pixel caches from affected position
     truncatePixelCaches( lowestAffectedViewIndex, 0 );
+    mappingChanged();
   }
 
   /************************************* getIndexMappingHash *************************************/
@@ -932,6 +934,13 @@ public class TableAxis implements IListener
     // apply the index mapping to only-visible indices
     m_viewDataMapping.setMapping( newMapping, m_dataNominalSize, getCount() );
     m_startPixelCache.clear();
+    mappingChanged();
+  }
+
+  /**************************************** mappingChanged ***************************************/
+  protected void mappingChanged()
+  {
+    // allow the owning view to react to index changes independently of geometry
   }
 
   /******************************************** zoom *********************************************/
@@ -966,7 +975,9 @@ public class TableAxis implements IListener
   public int[][] deleteMapping( int dataStart, int dataCount )
   {
     // delegate to mapping component; pixel caches invalidated by deleteSizes caller
-    return m_viewDataMapping.deleteMapping( dataStart, dataCount );
+    int[][] captured = m_viewDataMapping.deleteMapping( dataStart, dataCount );
+    mappingChanged();
+    return captured;
   }
 
   /**************************************** insertMapping ****************************************/
@@ -984,6 +995,7 @@ public class TableAxis implements IListener
   {
     // delegate to mapping component; pixel caches invalidated by insertSizes caller
     m_viewDataMapping.insertMapping( dataStart, dataCount, captured );
+    mappingChanged();
   }
 
   /**
@@ -1000,6 +1012,7 @@ public class TableAxis implements IListener
   {
     // delegate to mapping component; pixel caches are invalidated by insertSizes
     m_viewDataMapping.insertMapping( dataStart, dataCount );
+    mappingChanged();
   }
 
   /***************************************** deleteSizes *****************************************/

@@ -83,7 +83,15 @@ public class TableViewComponents extends TableViewParent implements IObservableS
 
     // create axes bound to data model row and column counts
     m_columnsAxis = new TableAxis( view.getData().columnCountProperty() );
-    m_rowsAxis = new TableAxis( view.getData().rowCountProperty() );
+    m_rowsAxis = new TableAxis( view.getData().rowCountProperty() )
+    {
+      @Override
+      protected void mappingChanged()
+      {
+        // check whether the active row drop still refers to the same rows
+        view.rowMappingChanged();
+      }
+    };
 
     // create main canvas and scrollbars
     m_canvas = new TableCanvas( view );

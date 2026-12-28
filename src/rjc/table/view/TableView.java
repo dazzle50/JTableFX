@@ -19,9 +19,11 @@
 package rjc.table.view;
 
 import java.util.List;
+import java.util.function.Consumer;
 
 import javafx.application.Platform;
 import javafx.scene.Node;
+import javafx.scene.Scene;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.input.ContextMenuEvent;
 import javafx.scene.input.MouseButton;
@@ -168,6 +170,14 @@ public class TableView extends TableViewComponents
     /****************************************** handleDrop *****************************************/
     // return null for a rejected drop or no-op, leaving the model unchanged
     IUndoCommand handleDrop( RowDrop drop );
+
+    /***************************************** previewRows ****************************************/
+    // return ascending, distinct view rows to highlight, including any hidden source rows
+    default List<Integer> previewRows( List<Integer> selectedViewRows )
+    {
+      // keep ordinary selection drawing for handlers that supply no preview
+      return List.of();
+    }
   }
 
   private TableData                     m_data;               // data-model for table size and contents
@@ -255,7 +265,11 @@ public class TableView extends TableViewComponents
       if ( msg[0] instanceof DataChange change )
         switch ( change )
         {
-          case WHOLE_TABLE -> redraw();
+          case WHOLE_TABLE -> {
+            // a whole-table refresh can replace rows without changing the count or view mapping
+            cancelRowDrop();
+            redraw();
+          }
           case COLUMN_VALUES -> {
             int viewColumn = getColumnsAxis().getViewIndex( (int) msg[1] );
             getCanvas().redrawColumn( viewColumn );
@@ -274,7 +288,11 @@ public class TableView extends TableViewComponents
 
     // react to structural changes (column/row count)
     getData().columnCountProperty().addListener( ( _, _ ) -> tableModified() );
-    getData().rowCountProperty().addListener( ( _, _ ) -> tableModified() );
+    getData().rowCountProperty().addListener( ( _, _ ) ->
+    {
+      cancelRowDrop();
+      tableModified();
+    } );
   }
 
   /************************************** addMouseHandlers ***************************************/
@@ -293,6 +311,7 @@ public class TableView extends TableViewComponents
   {
     // react to mouse move events on table body top node (is the overlay)
     var overlay = getCanvas().getOverlay();
+    Consumer<List<Integer>> showPreview = overlay::setRowDropPreview;
     overlay.setOnMouseMoved( event ->
     {
       // update the mouse cell position based on pixel coordinates
@@ -317,7 +336,22 @@ public class TableView extends TableViewComponents
       if ( event.getButton() != MouseButton.PRIMARY )
         return;
 
-      // delegate to cursor if it implements table view cursor interface
+      // register a custom press before focus listeners can change the view or its data
+      if ( getCursor() instanceof RowReorderCursor cursor )
+      {
+        var handler = getRowDropHandler();
+        if ( handler != null )
+        {
+          if ( cursor.startRowDrop( event, handler ) )
+          {
+            m_primaryCursor = cursor;
+            requestFocus();
+          }
+          return;
+        }
+      }
+
+      // delegate other presses to their cursor
       if ( getCursor() instanceof ITableViewCursor cursor )
       {
         cursor.handlePressed( event );
@@ -336,7 +370,23 @@ public class TableView extends TableViewComponents
     setOnMouseDragged( event ->
     {
       // delegate to cursor for drag handling (typically for selections)
-      if ( event.isPrimaryButtonDown() && m_primaryCursor != null )
+      if ( !event.isPrimaryButtonDown() || m_primaryCursor == null )
+        return;
+      if ( m_primaryCursor instanceof RowReorderCursor cursor && cursor.ownsRowDrop( this ) )
+      {
+        try
+        {
+          if ( !cursor.dragRowDrop( event, showPreview ) )
+            cancelRowDrop();
+        }
+        catch ( RuntimeException | Error failure )
+        {
+          // an application preview that fails cannot leave a custom drop armed
+          cancelRowDrop();
+          throw failure;
+        }
+      }
+      else
         m_primaryCursor.handleDragged( event );
     } );
 
@@ -347,7 +397,7 @@ public class TableView extends TableViewComponents
       if ( event.getButton() == MouseButton.PRIMARY && m_primaryCursor != null )
       {
         var cursor = m_primaryCursor;
-        m_primaryCursor = null;
+        endPrimaryGesture();
         cursor.handleReleased( event );
       }
     } );
@@ -406,6 +456,10 @@ public class TableView extends TableViewComponents
    */
   protected void addEventHandlers()
   {
+    // cancel if the view changes scenes or its scene changes windows
+    sceneProperty().addListener( ( _, _, _ ) -> cancelRowDrop() );
+    sceneProperty().flatMap( Scene::windowProperty ).addListener( ( _, _, _ ) -> cancelRowDrop() );
+
     // react to losing & gaining focus and visibility
     focusedProperty().addListener( ( property, oldFocus, newFocus ) -> redraw() );
     visibleProperty().addListener( ( property, oldVisibility, newVisibility ) ->
@@ -468,6 +522,33 @@ public class TableView extends TableViewComponents
     // react to keyboard events
     setOnKeyPressed( new KeyPressed() );
     setOnKeyTyped( new KeyTyped() );
+  }
+
+  /*************************************** rowMappingChanged *************************************/
+  void rowMappingChanged()
+  {
+    // keep the gesture if the remapping leaves the captured source and target rows in place
+    if ( m_primaryCursor instanceof RowReorderCursor cursor && cursor.hasStaleRowDrop( this ) )
+      cancelRowDrop();
+  }
+
+  /**************************************** cancelRowDrop ****************************************/
+  private void cancelRowDrop()
+  {
+    // cancel only the custom gesture owned by this view
+    if ( m_primaryCursor instanceof RowReorderCursor cursor && cursor.ownsRowDrop( this ) )
+    {
+      cursor.clearRowDrop();
+      endPrimaryGesture();
+    }
+  }
+
+  /*************************************** endPrimaryGesture *************************************/
+  private void endPrimaryGesture()
+  {
+    // disarm the view and restore ordinary drawing on release or cancellation
+    m_primaryCursor = null;
+    getCanvas().getOverlay().setRowDropPreview( List.of() );
   }
 
   /**************************************** tableModified ****************************************/
