@@ -283,7 +283,8 @@ abstract public class AbstractCellEditor
     m_editorInProgress = null;
     if ( m_cell.view.getStatus() != null )
       m_cell.view.getStatus().clear();
-    m_cell.view.requestFocus();
+    if ( !m_cell.view.isDisposed() )
+      m_cell.view.requestFocus();
     m_cell.view.remove( m_control );
     m_cell.view.setOnScroll( m_viewScrollHandler );
 
@@ -328,8 +329,8 @@ abstract public class AbstractCellEditor
    * control's editor events must be limited to its own active editing session.
    * <p>
    * Focus loss calls {@link #endEditing()}. Escape calls {@link #close(boolean)} without committing;
-   * Enter commits only if {@link #isError()} is false and is consumed even when an error prevents
-   * closing. The Escape handler does not itself consume the event.
+   * Enter commits only if {@link #isError()} is false. Both keys are consumed even when an error
+   * prevents Enter from closing the editor.
    *
    * @param control non-null primary editor control
    * @throws NullPointerException if {@code control} is null
@@ -349,12 +350,18 @@ abstract public class AbstractCellEditor
     // add key press event handler to close if escape or enter pressed
     m_control.addEventHandler( KeyEvent.KEY_PRESSED, event ->
     {
+      // keep editor commit and cancel keys from reaching table or application handlers
       if ( event.getCode() == KeyCode.ESCAPE )
+      {
+        event.consume();
         m_editorInProgress.close( false ); // abandon edit
-      if ( event.getCode() == KeyCode.ENTER && !m_editorInProgress.isError() )
-        m_editorInProgress.close( true ); // commit edit
-      if ( event.getCode() == KeyCode.ENTER )
-        event.consume(); // consume event so not propagated to table-view
+      }
+      else if ( event.getCode() == KeyCode.ENTER )
+      {
+        event.consume();
+        if ( !m_editorInProgress.isError() )
+          m_editorInProgress.close( true ); // commit edit
+      }
     } );
   }
 
@@ -382,6 +389,14 @@ abstract public class AbstractCellEditor
     // if there is a currently active editor, close it
     if ( m_editorInProgress != null )
       m_editorInProgress.close( !m_editorInProgress.isError() );
+  }
+
+  /****************************************** endEditing *****************************************/
+  public static void endEditing( TableView view )
+  {
+    // close the active editor only if it belongs to the view being retired
+    if ( m_editorInProgress != null && m_editorInProgress.m_cell.view == view )
+      endEditing();
   }
 
   /**************************************** isEditorNode *****************************************/

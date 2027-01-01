@@ -19,6 +19,7 @@
 package rjc.table.view.axis;
 
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -51,10 +52,11 @@ import rjc.table.HashSetInt;
 public class IndexSize
 {
   // constant indicating index should use default size
-  public static final short DEFAULT = Short.MAX_VALUE;
+  public static final short DEFAULT          = Short.MAX_VALUE;
 
   // compact storage: positive = visible size, negative = hidden (abs is size), DEFAULT = use default
-  private short[]           m_sizes;
+  private short[]           m_sizes;                           // signed nominal sizes
+  private final BitSet      m_manuallyHidden = new BitSet();   // data indexes hidden by Hide
 
   /**************************************** constructor ******************************************/
   /**
@@ -74,6 +76,7 @@ public class IndexSize
   {
     // reset to empty array
     m_sizes = new short[0];
+    m_manuallyHidden.clear();
   }
 
   /*************************************** ensureCapacity ****************************************/
@@ -109,16 +112,29 @@ public class IndexSize
    * @param dataIndex
    *                  the cell index (data index, not view index)
    * @param size
-   *                  the size value ({@link #DEFAULT} for default size, negative to mark as hidden)
+   *                  the signed size, with ±{@link #DEFAULT} for default and negative for hidden
    */
   public void setSize( int dataIndex, short size )
   {
+    // validate the signed size before storing it
+    validateStoredSize( size );
+    if ( size > 0 )
+      m_manuallyHidden.clear( dataIndex );
+
     // no allocation needed — beyond array is implicitly DEFAULT
     if ( size == DEFAULT && dataIndex >= m_sizes.length )
       return;
 
     ensureCapacity( dataIndex );
     m_sizes[dataIndex] = size;
+  }
+
+  /************************************** validateStoredSize *************************************/
+  static void validateStoredSize( short size )
+  {
+    // every stored size must change sign when visibility changes
+    if ( size == 0 || size == Short.MIN_VALUE )
+      throw new IllegalArgumentException( "Invalid stored size: " + size );
   }
 
   /******************************************* getSize *******************************************/
@@ -185,6 +201,10 @@ public class IndexSize
    */
   public void applyMinimumSize( short minSize )
   {
+    // keep the minimum within the custom size range
+    if ( minSize < 1 || minSize >= DEFAULT )
+      throw new IllegalArgumentException( "Invalid minimum size: " + minSize );
+
     // scan all stored sizes and enforce minimum
     for ( int i = 0; i < m_sizes.length; i++ )
     {
@@ -221,6 +241,7 @@ public class IndexSize
 
     // negate to mark as hidden
     m_sizes[dataIndex] = (short) -m_sizes[dataIndex];
+    m_manuallyHidden.set( dataIndex );
     return true;
   }
 
@@ -240,6 +261,7 @@ public class IndexSize
 
     // negate to mark as visible
     m_sizes[dataIndex] = (short) -m_sizes[dataIndex];
+    m_manuallyHidden.clear( dataIndex );
     return true;
   }
 
@@ -260,7 +282,78 @@ public class IndexSize
         unhidden.add( i );
       }
 
+    m_manuallyHidden.clear();
     return unhidden.isEmpty() ? null : unhidden;
+  }
+
+  /*************************************** isManuallyHidden **************************************/
+  boolean isManuallyHidden( int index )
+  {
+    // distinguish manual hiding from sign-only hiding
+    return m_manuallyHidden.get( index );
+  }
+
+  /************************************ validateVisibilityChanges ********************************/
+  void validateVisibilityChanges( BitSet changes )
+  {
+    // sign-only replay must leave manually hidden items alone
+    if ( changes.intersects( m_manuallyHidden ) )
+      throw new IllegalArgumentException( "Visibility change overlaps manually hidden indexes" );
+  }
+
+  /**************************************** toggleVisibility *************************************/
+  void toggleVisibility( BitSet changes )
+  {
+    // reserve storage once and negate the already validated sizes
+    ensureCapacity( changes.length() - 1 );
+    for ( int index = changes.nextSetBit( 0 ); index >= 0; index = changes.nextSetBit( index + 1 ) )
+      m_sizes[index] = (short) -m_sizes[index];
+  }
+
+  /******************************************* swapSizes *****************************************/
+  boolean swapSizes( int first, int second )
+  {
+    // move the hiding reason even when signed sizes are equal
+    short firstSize = getSize( first );
+    short secondSize = getSize( second );
+    boolean firstManual = isManuallyHidden( first );
+    boolean secondManual = isManuallyHidden( second );
+    if ( firstSize == secondSize && firstManual == secondManual )
+      return false;
+
+    setSize( first, secondSize );
+    setSize( second, firstSize );
+    m_manuallyHidden.set( first, secondManual );
+    m_manuallyHidden.set( second, firstManual );
+    return firstSize != secondSize;
+  }
+
+  /***************************************** getManualFlags **************************************/
+  BitSet getManualFlags( int start, int count )
+  {
+    // copy a relative snapshot for structural undo
+    return m_manuallyHidden.get( start, start + count );
+  }
+
+  /*************************************** restoreManualFlags ************************************/
+  void restoreManualFlags( int start, BitSet flags )
+  {
+    // restore flags for signed sizes inserted from the same snapshot
+    for ( int bit = flags.nextSetBit( 0 ); bit >= 0; bit = flags.nextSetBit( bit + 1 ) )
+      m_manuallyHidden.set( start + bit );
+  }
+
+  /***************************************** shiftManualUp ***************************************/
+  private void shiftManualUp( int start, int count )
+  {
+    // move high to low to avoid overwriting flags that still need to move
+    if ( count == 0 )
+      return;
+    for ( int bit = m_manuallyHidden.length() - 1; bit >= start; bit = m_manuallyHidden.previousSetBit( bit - 1 ) )
+    {
+      m_manuallyHidden.clear( bit );
+      m_manuallyHidden.set( bit + count );
+    }
   }
 
   /************************************** getHiddenIndexes ***************************************/
@@ -314,6 +407,7 @@ public class IndexSize
       short[] newSizes = new short[newSize];
       System.arraycopy( m_sizes, 0, newSizes, 0, newSize );
       m_sizes = newSizes;
+      m_manuallyHidden.clear( newSize, Math.max( newSize, m_manuallyHidden.length() ) );
     }
   }
 
@@ -343,11 +437,17 @@ public class IndexSize
 
     // determine required array size after reordering
     int maxIndex = Math.max( m_sizes.length - 1, insertPosition + sortedIndexes.length - 1 );
+    int lastUnmoved = m_sizes.length - 1;
+    while ( lastUnmoved >= 0 && Arrays.binarySearch( sortedIndexes, lastUnmoved ) >= 0 )
+      lastUnmoved--;
+    if ( lastUnmoved >= 0 )
+      maxIndex = Math.max( maxIndex, adjustedIndex( lastUnmoved, insertPosition, sortedIndexes ) );
     if ( maxIndex < 0 )
       return;
 
     // create new array with default values
     short[] newSizes = new short[maxIndex + 1];
+    var newManual = new BitSet();
     Arrays.fill( newSizes, DEFAULT );
 
     // copy moved indices to their new positions
@@ -355,7 +455,11 @@ public class IndexSize
     {
       int sourceIndex = sortedIndexes[i];
       if ( sourceIndex < m_sizes.length )
+      {
         newSizes[insertPosition + i] = m_sizes[sourceIndex];
+        if ( m_manuallyHidden.get( sourceIndex ) )
+          newManual.set( insertPosition + i );
+      }
     }
 
     // copy non-moved indices to adjusted positions
@@ -368,10 +472,16 @@ public class IndexSize
       // calculate where this index moves to after reordering
       int targetIndex = adjustedIndex( sourceIndex, insertPosition, sortedIndexes );
       if ( targetIndex <= maxIndex )
+      {
         newSizes[targetIndex] = m_sizes[sourceIndex];
+        if ( m_manuallyHidden.get( sourceIndex ) )
+          newManual.set( targetIndex );
+      }
     }
 
     m_sizes = newSizes;
+    m_manuallyHidden.clear();
+    m_manuallyHidden.or( newManual );
   }
 
   /**************************************** adjustedIndex ****************************************/
@@ -421,6 +531,16 @@ public class IndexSize
       return captured;
 
     int copyFrom = start + count;
+    // clear deleted flags and move the surviving flags low to high
+    if ( count > 0 )
+    {
+      m_manuallyHidden.clear( start, copyFrom );
+      for ( int bit = m_manuallyHidden.nextSetBit( copyFrom ); bit >= 0; bit = m_manuallyHidden.nextSetBit( bit + 1 ) )
+      {
+        m_manuallyHidden.clear( bit );
+        m_manuallyHidden.set( bit - count );
+      }
+    }
     if ( copyFrom < m_sizes.length )
     {
       // shift tail down and truncate
@@ -445,6 +565,10 @@ public class IndexSize
    */
   public void insertSizes( int start, short[] sizes )
   {
+    // validate the whole run before writing or shifting any stored sizes
+    for ( short size : sizes )
+      validateStoredSize( size );
+
     int count = sizes.length;
     int oldLen = m_sizes.length;
 
@@ -465,6 +589,7 @@ public class IndexSize
     System.arraycopy( sizes, 0, newSizes, start, count ); // inserted
     System.arraycopy( m_sizes, start, newSizes, start + count, oldLen - start ); // suffix
     m_sizes = newSizes;
+    shiftManualUp( start, count );
   }
 
   /**
@@ -488,6 +613,7 @@ public class IndexSize
     System.arraycopy( m_sizes, 0, newSizes, 0, start ); // prefix
     System.arraycopy( m_sizes, start, newSizes, start + count, oldLen - start ); // shifted suffix
     m_sizes = newSizes;
+    shiftManualUp( start, count );
   }
 
   /************************************* calculateTotalPixels ************************************/
@@ -517,17 +643,29 @@ public class IndexSize
       if ( size == DEFAULT )
         continue; // uses default, already counted
 
-      if ( size < 0 )
-        defaultSizeCount--; // hidden, exclude from total
-      else
-      {
-        // visible with custom size - apply zoom
-        defaultSizeCount--;
-        customSizePixels += (int) ( size * zoom );
-      }
+      // hidden cells take no space and visible custom cells are scaled individually
+      defaultSizeCount--;
+      if ( size > 0 )
+        customSizePixels += scaleVisibleSize( size, zoom );
     }
 
-    return customSizePixels + defaultSizeCount * (int) ( defaultSize * zoom );
+    return customSizePixels + defaultSizeCount * scaleVisibleSize( defaultSize, zoom );
+  }
+
+  /******************************************* toPixels ******************************************/
+  static int toPixels( short size, int defaultSize, double zoom )
+  {
+    // skip hidden cells and resolve the default marker before scaling
+    if ( size < 0 )
+      return 0;
+    return scaleVisibleSize( size == DEFAULT ? defaultSize : size, zoom );
+  }
+
+  /*************************************** scaleVisibleSize **************************************/
+  private static int scaleVisibleSize( int size, double zoom )
+  {
+    // keep every visible body cell at least one pixel wide or high
+    return Math.max( 1, (int) ( size * zoom ) );
   }
 
 }

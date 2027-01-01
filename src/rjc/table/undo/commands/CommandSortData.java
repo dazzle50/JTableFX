@@ -18,7 +18,7 @@
 
 package rjc.table.undo.commands;
 
-import java.util.List;
+import java.util.Arrays;
 
 import javafx.geometry.Orientation;
 import rjc.table.data.IDataSwapColumns;
@@ -40,8 +40,8 @@ import rjc.table.view.axis.TableAxis;
  * mathematically optimal number of swaps. Both undo and redo are supported
  * by reversing the permutation direction. Sort state is recorded in
  * {@link Sort#columnSort} or {@link Sort#rowSort} so the overlay can display
- * sort-direction indicators. All associated {@link TableAxis} index-sizes are
- * kept synchronised with each data swap.
+ * sort-direction indicators. Axis state in all currently registered views of the model
+ * follows each data swap, including during undo and redo.
  *
  * @see IUndoCommand
  * @see TableData
@@ -51,23 +51,13 @@ import rjc.table.view.axis.TableAxis;
  */
 public class CommandSortData implements IUndoCommand
 {
-  @FunctionalInterface
-  private interface Swapper // functional interface for swapping two indexed elements
-  {
-    void swap( int i, int j );
-  }
-
-  private final TableData       m_data;          // table data to reorder
-  private final Orientation     m_orientation;   // HORIZONTAL for columns, VERTICAL for rows
-  private final int[]           m_oldOrder;      // data-indices order before sort
-  private final int[]           m_newOrder;      // data-indices order after sort
-  private final Swapper         m_dataSwapper;   // swaps columns or rows in underlying data
-  private final Swapper         m_sizeSwapper;   // swaps index-sizes across all axes
-  private final List<TableAxis> m_axes;          // axes whose index-sizes must follow each data swap
-  private final int             m_sortDataIndex; // data index of the column or row used as sort key
-  private final SortType        m_sortType;      // sort direction
-  private SortType              m_previousSort;  // map value present before last redo(); NOTSORTED = absent
-  private String                m_text;          // lazily constructed description for undo/redo UI
+  private final TableData   m_data;          // table data to reorder
+  private final Orientation m_orientation;   // HORIZONTAL for columns, VERTICAL for rows
+  private final int[]       m_swaps;         // successive pairs of data slots to swap
+  private final int         m_sortDataIndex; // data index of the column or row used as sort key
+  private final SortType    m_sortType;      // sort direction
+  private SortType          m_previousSort;  // map value present before last redo(); NOTSORTED = absent
+  private final String      m_text;          // description captured before the sort key can change
 
   /***************************************** constructor *****************************************/
   /**
@@ -79,30 +69,25 @@ public class CommandSortData implements IUndoCommand
    * @param afterOrder    array of data-indices representing desired positions
    * @param sortDataIndex data index of the column or row used as the sort key
    * @param sortType      the sort direction ({@code ASCENDING} or {@code DESCENDING})
-   * @param axes          all {@link TableAxis} instances whose nominal sizes must be kept
-   *                      in sync with the reorder; may be empty but must not be {@code null}
    */
   public CommandSortData( TableData data, Orientation orientation, int[] beforeOrder, int[] afterOrder,
-      int sortDataIndex, SortType sortType, List<TableAxis> axes )
+      int sortDataIndex, SortType sortType )
   {
     // prepare sort command
     m_data = data;
     m_orientation = orientation;
-    m_oldOrder = beforeOrder;
-    m_newOrder = afterOrder;
+    m_swaps = buildSwaps( beforeOrder, afterOrder );
     m_sortDataIndex = sortDataIndex;
     m_sortType = sortType;
-    m_axes = axes;
 
-    // assign data-swapper method reference based on orientation
-    if ( m_orientation == Orientation.HORIZONTAL )
-      m_dataSwapper = ( (IDataSwapColumns) m_data )::swapColumns;
-    else
-      m_dataSwapper = ( (IDataSwapRows) m_data )::swapRows;
-
-    // size-swapper applies the same swap to every axis in one call
-    m_sizeSwapper = ( i, j ) -> m_axes.forEach( a -> a.swapSizes( i, j ) );
-
+    // save the header label so history remains readable after that header is deleted
+    boolean rows = orientation == Orientation.VERTICAL;
+    Object header = rows ? data.getValue( sortDataIndex, TableData.HEADER )
+        : data.getValue( TableData.HEADER, sortDataIndex );
+    boolean ascending = sortType == SortType.ASCENDING;
+    String arrow = rows ? ( ascending ? "▲" : "▼" ) : ( ascending ? "◀" : "▶" );
+    m_text = ( rows ? "Sort rows by " : "Sort columns by " )
+        + ( header == null ? Integer.toString( sortDataIndex ) : header.toString() ) + " " + arrow;
     redo();
   }
 
@@ -114,13 +99,14 @@ public class CommandSortData implements IUndoCommand
   @Override
   public void redo()
   {
+    // record the indicator being replaced before applying the saved forward swaps
     var map = m_orientation == Orientation.VERTICAL ? Sort.columnSort : Sort.rowSort;
 
     // snapshot whatever is in the map before overwriting (NOTSORTED signals absent)
     m_previousSort = map.get( m_data, m_sortDataIndex, SortType.NOTSORTED );
 
     // apply permutation, record sort state, and signal data change
-    applyPermutation( m_oldOrder, m_newOrder );
+    DataSwaps.apply( m_data, m_orientation, m_swaps, false );
     map.put( m_data, m_sortDataIndex, m_sortType );
     m_data.signalTableChanged();
   }
@@ -133,10 +119,11 @@ public class CommandSortData implements IUndoCommand
   @Override
   public void undo()
   {
+    // reverse the original swap sequence and restore the previous indicator
     var map = m_orientation == Orientation.VERTICAL ? Sort.columnSort : Sort.rowSort;
 
     // revert sort, restore previous map state, and signal data change
-    applyPermutation( m_newOrder, m_oldOrder );
+    DataSwaps.apply( m_data, m_orientation, m_swaps, true );
     if ( m_previousSort == SortType.NOTSORTED )
       map.remove( m_data, m_sortDataIndex );
     else
@@ -148,33 +135,21 @@ public class CommandSortData implements IUndoCommand
   /**
    * Returns a description of this command for undo/redo UI.
    * <p>
-   * Lazily constructs the description from the sort-key header and direction arrow.
+   * Returns the original sort-key label and direction arrow.
    *
    * @return command description
    */
   @Override
   public String text()
   {
-    if ( m_text == null )
-    {
-      // retrieve header label for the sort-key column or row
-      String header = m_orientation == Orientation.VERTICAL
-          ? m_data.getValue( m_sortDataIndex, TableData.HEADER ).toString()
-          : m_data.getValue( TableData.HEADER, m_sortDataIndex ).toString();
-
-      // ▲▼ for row sorts, ◀▶ for column sorts
-      boolean ascending = m_sortType == SortType.ASCENDING;
-      String arrow = m_orientation == Orientation.VERTICAL ? ( ascending ? "▲" : "▼" ) : ( ascending ? "◀" : "▶" );
-
-      m_text = ( m_orientation == Orientation.VERTICAL ? "Sort rows by " : "Sort columns by " ) + header + " " + arrow;
-    }
+    // use the captured label without reading a header at its former index
     return m_text;
   }
 
-  /************************************** applyPermutation ***************************************/
+  /***************************************** buildSwaps ******************************************/
   /**
-   * Reorders the table from {@code oldOrder} to {@code newOrder} using the minimum number of
-   * swaps, while keeping all axis index-sizes synchronised with the data.
+   * Records the minimum sequence of data-slot swaps that changes the visible subset from
+   * {@code oldOrder} to {@code newOrder}.
    * <p>
    * The algorithm implicitly performs cycle decomposition. For each local position, it repeatedly
    * swaps the wanted data-index into place. A cycle of length {@code n} is therefore resolved with
@@ -182,11 +157,24 @@ public class CommandSortData implements IUndoCommand
    *
    * @param oldOrder data-indices in their current order
    * @param newOrder data-indices in their desired order
+   * @return flattened sequence of pairs of data slots to swap
    */
-  private void applyPermutation( int[] oldOrder, int[] newOrder )
+  private int[] buildSwaps( int[] oldOrder, int[] newOrder )
   {
+    // validate orders before any model or view state changes
+    if ( oldOrder.length != newOrder.length )
+      throw new IllegalArgumentException( "Sort orders must have the same length" );
+    if ( oldOrder.length == 0 )
+      return new int[0];
+    int count = m_orientation == Orientation.HORIZONTAL ? m_data.getColumnCount() : m_data.getRowCount();
+    for ( int index : oldOrder )
+      if ( index < 0 || index >= count )
+        throw new IndexOutOfBoundsException( "Sort index outside axis: " + index );
+
     // track the current data-index held by each local position in the affected subset
     int[] currentOrder = oldOrder.clone();
+    int[] swaps = new int[2 * ( oldOrder.length - 1 )];
+    int used = 0;
 
     // reverse lookup: data-index -> local position currently holding that data-index
     int[] dataIndexToPosition = createInverseMapping( currentOrder );
@@ -194,22 +182,20 @@ public class CommandSortData implements IUndoCommand
     // fix each local position, already-correct positions naturally require no work
     for ( int pos = 0; pos < currentOrder.length; pos++ )
     {
-      while ( currentOrder[pos] != newOrder[pos] )
+      if ( currentOrder[pos] != newOrder[pos] )
       {
         // the data-index currently here, and the data-index that should be here.
         int current = currentOrder[pos];
         int wanted = newOrder[pos];
 
         // find the local position currently holding the wanted data-index.
-        int targetPos = dataIndexToPosition[wanted];
+        int targetPos = wanted < 0 || wanted >= dataIndexToPosition.length ? -1 : dataIndexToPosition[wanted];
+        if ( targetPos <= pos )
+          throw new IllegalArgumentException( "Sort order must be a permutation of the original indexes" );
 
         // convert local subset positions back to actual table positions.
-        int swapIndex1 = oldOrder[pos];
-        int swapIndex2 = oldOrder[targetPos];
-
-        // swap data and matching axis sizes at the actual table positions.
-        m_dataSwapper.swap( swapIndex1, swapIndex2 );
-        m_sizeSwapper.swap( swapIndex1, swapIndex2 );
+        swaps[used++] = oldOrder[pos];
+        swaps[used++] = oldOrder[targetPos];
 
         // mirror the swap in the local order model.
         currentOrder[pos] = wanted;
@@ -220,6 +206,7 @@ public class CommandSortData implements IUndoCommand
         dataIndexToPosition[current] = targetPos;
       }
     }
+    return used == swaps.length ? swaps : Arrays.copyOf( swaps, used );
   }
 
   /************************************ createInverseMapping *************************************/
@@ -244,8 +231,7 @@ public class CommandSortData implements IUndoCommand
 
     // initialise all positions as unused
     int[] inverse = new int[max + 1];
-    for ( int i = 0; i < inverse.length; i++ )
-      inverse[i] = -1;
+    Arrays.fill( inverse, -1 );
 
     // map each data-index to its position, detecting duplicates
     for ( int i = 0; i < order.length; i++ )

@@ -18,7 +18,7 @@
 
 package rjc.table.undo.commands;
 
-import java.util.List;
+import java.util.Arrays;
 
 import javafx.geometry.Orientation;
 import rjc.table.HashSetInt;
@@ -38,8 +38,8 @@ import rjc.table.view.axis.TableAxis;
  * <p>
  * Moves selected items to a target position via cycle decomposition, operating
  * only on the affected range. Uses the mathematically optimal number of swaps.
- * The same permutation is applied to the data and to each axis's nominal sizes,
- * ensuring column/row widths and heights follow the reorder.
+ * The same permutation is applied to the data and to axis state in every currently
+ * registered view of the model, including during undo and redo.
  * <p>
  * Example: moving [0,1] to position 3 in [0,1,2,3,4] (i.e. between 2 &amp; 3)
  * produces [2,0,1,3,4].
@@ -58,15 +58,11 @@ public class CommandReorderData implements IUndoCommand
     void swap( int i, int j );
   }
 
-  private TableData         m_data;            // table data to reorder (null if no-op)
-  private final Orientation m_orientation;     // HORIZONTAL for columns, VERTICAL for rows
-  private final int         m_minIndex;        // cached minimum data-index in affected range
-  private final int         m_maxIndex;        // cached maximum data-index in affected range
-  private final int[]       m_selectedIndexes; // sorted array of data-indices being moved
-  private final int         m_insertIndex;     // data-index where selected items are inserted
-  private final Swapper     m_dataSwapper;     // swaps columns or rows in underlying data
-  private final Swapper     m_sizeSwapper;     // swaps index sizes across all axes
-  private String            m_text;            // cached command description for undo/redo UI
+  private final TableData   m_data;        // table data to reorder
+  private final Orientation m_orientation; // HORIZONTAL for columns, VERTICAL for rows
+  private final int         m_movedCount;  // number of selected items
+  private final int[]       m_swaps;       // successive pairs of data slots to swap
+  private String            m_text;        // cached command description for undo/redo UI
 
   /**************************************** constructor ******************************************/
   /**
@@ -80,43 +76,35 @@ public class CommandReorderData implements IUndoCommand
    * @param orientation {@code HORIZONTAL} for columns, {@code VERTICAL} for rows
    * @param selected    set of data-indices to move; must be non-empty
    * @param insertIndex pre-move data boundary at which the selected items are inserted
-   * @param axes        all {@link TableAxis} instances whose nominal sizes must be kept
-   *                    in sync with the reorder; may be empty but must not be {@code null}
    * @throws ClassCastException if {@code data} does not implement the required swap interface
    */
-  public CommandReorderData( TableData data, Orientation orientation, HashSetInt selected, int insertIndex,
-      List<TableAxis> axes )
+  public CommandReorderData( TableData data, Orientation orientation, HashSetInt selected, int insertIndex )
   {
     // prepare reorder command
     m_data = data;
     m_orientation = orientation;
-    m_selectedIndexes = selected.toSortedArray();
-    m_insertIndex = insertIndex;
-
-    // assign data-swapper method reference based on orientation
-    if ( m_orientation == Orientation.HORIZONTAL )
-      m_dataSwapper = ( (IDataSwapColumns) m_data )::swapColumns;
-    else
-      m_dataSwapper = ( (IDataSwapRows) m_data )::swapRows;
-
-    // size-swapper applies the same swap to every axis in one call
-    m_sizeSwapper = ( i, j ) -> axes.forEach( axis -> axis.swapSizes( i, j ) );
+    int[] selectedIndexes = selected.toSortedArray();
+    m_movedCount = selectedIndexes.length;
+    int count = orientation == Orientation.HORIZONTAL ? data.getColumnCount() : data.getRowCount();
+    if ( m_movedCount == 0 || insertIndex < 0 || insertIndex > count || selectedIndexes[0] < 0
+        || selectedIndexes[m_movedCount - 1] >= count )
+      throw new IllegalArgumentException( "Invalid source or insertion index for data reorder" );
 
     // the insertion boundary itself is outside the affected range unless a source reaches it
-    int selMin = m_selectedIndexes[0];
-    int selMax = m_selectedIndexes[m_selectedIndexes.length - 1];
-    m_minIndex = Math.min( selMin, insertIndex );
-    m_maxIndex = Math.max( selMax, insertIndex - 1 );
-
-    // apply permutation; sizes only need reordering when data actually moved
-    var perm = buildPermutation( m_minIndex, m_maxIndex, m_selectedIndexes, m_insertIndex );
-    if ( applyPermutation( perm, m_minIndex, m_dataSwapper ) > 0 )
+    int selMin = selectedIndexes[0];
+    int selMax = selectedIndexes[selectedIndexes.length - 1];
+    int minIndex = Math.min( selMin, insertIndex );
+    int maxIndex = Math.max( selMax, insertIndex - 1 );
+    int[] order = buildPermutation( minIndex, maxIndex, selectedIndexes, insertIndex );
+    int[] swaps = new int[2 * ( order.length - 1 )];
+    int[] next = { 0 };
+    applyPermutation( order, minIndex, ( first, second ) ->
     {
-      applyPermutation( perm, m_minIndex, m_sizeSwapper );
-      m_data.signalTableChanged();
-    }
-    else
-      m_data = null;
+      swaps[next[0]++] = first;
+      swaps[next[0]++] = second;
+    } );
+    m_swaps = next[0] == swaps.length ? swaps : Arrays.copyOf( swaps, next[0] );
+    redo();
   }
 
   /********************************************* redo ********************************************/
@@ -126,11 +114,8 @@ public class CommandReorderData implements IUndoCommand
   @Override
   public void redo()
   {
-    // apply forward permutation to data and sizes, then signal change
-    var perm = buildPermutation( m_minIndex, m_maxIndex, m_selectedIndexes, m_insertIndex );
-    applyPermutation( perm, m_minIndex, m_dataSwapper );
-    applyPermutation( perm, m_minIndex, m_sizeSwapper );
-    m_data.signalTableChanged();
+    // apply the saved forward order to the currently participating axes
+    applyOrder( false );
   }
 
   /********************************************* undo ********************************************/
@@ -140,11 +125,17 @@ public class CommandReorderData implements IUndoCommand
   @Override
   public void undo()
   {
-    // apply inverse permutation to data and sizes, then signal change
-    var perm = buildPermutation( m_minIndex, m_maxIndex, m_selectedIndexes, m_insertIndex );
-    var inverse = invertPermutation( perm, m_minIndex );
-    applyPermutation( inverse, m_minIndex, m_dataSwapper );
-    applyPermutation( inverse, m_minIndex, m_sizeSwapper );
+    // apply the saved inverse order to the currently participating axes
+    applyOrder( true );
+  }
+
+  /***************************************** applyOrder ******************************************/
+  private void applyOrder( boolean inverse )
+  {
+    // replay the same swaps in reverse on undo without changing any local mapping
+    if ( !isValid() )
+      return;
+    DataSwaps.apply( m_data, m_orientation, m_swaps, inverse );
     m_data.signalTableChanged();
   }
 
@@ -161,8 +152,8 @@ public class CommandReorderData implements IUndoCommand
     if ( m_text == null )
     {
       String type = m_orientation == Orientation.HORIZONTAL ? "column" : "row";
-      String plural = m_selectedIndexes.length == 1 ? "" : "s";
-      m_text = "Moved " + m_selectedIndexes.length + " " + type + plural;
+      String plural = m_movedCount == 1 ? "" : "s";
+      m_text = "Moved " + m_movedCount + " " + type + plural;
     }
     return m_text;
   }
@@ -177,7 +168,7 @@ public class CommandReorderData implements IUndoCommand
   public boolean isValid()
   {
     // command is valid if data moves were needed
-    return m_data != null;
+    return m_swaps.length != 0;
   }
 
   /**************************************** buildMoveOrder ***************************************/

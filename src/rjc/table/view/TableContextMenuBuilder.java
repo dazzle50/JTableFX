@@ -42,8 +42,8 @@ import rjc.table.view.axis.TableAxis;
 /**
  * Constructs menu contents for body, header, corner and trailing-space regions using
  * {@link #buildMenu(ContextMenu, TableView, int, int)}. Protected region methods and fluent item
- * methods support subclass customisation. Default body and corner regions add no items; headers
- * offer configured sort, filter, visibility and structural actions, and trailing space offers append.
+ * methods support subclass customisation. The default body region adds no items. Headers
+ * offer configured sort, filter, visibility and structural actions. The corner offers filter clearing, and trailing space offers append.
  *
  * <p>
  * The builder keeps mutable working state for the current build. Default callbacks capture their
@@ -124,21 +124,29 @@ public class TableContextMenuBuilder
 
   /****************************************** buildCorner ****************************************/
   /**
-   * Handles the header intersection. The default implementation adds no items and returns the
-   * current menu unchanged; subclasses may supply corner-specific contents.
+   * Offers to clear filters in both directions when any group is active and at least one
+   * text-filter menu setting is enabled.
    *
    * @return the constructed context menu
    */
   protected ContextMenu buildCorner()
   {
-    // build context menu for table-view corner cell - currently no context menu
-    // addTODO( "corner" );
+    // clear both directions together, even if only one filter menu setting is enabled
+    var view = m_view;
+    if ( ( TableContextMenu.isEnabled( view, TableContextMenu.TableMenuItems.COLUMN_FILTER_TEXT )
+        || TableContextMenu.isEnabled( view, TableContextMenu.TableMenuItems.ROW_FILTER_TEXT ) )
+        && ( view.getColumnsAxis().hasFilters() || view.getRowsAxis().hasFilters() ) )
+    {
+      var clear = new MenuItem( "Clear all filters" );
+      clear.setOnAction( event -> Filter.clearAllFilters( view ) );
+      m_menu.getItems().add( clear );
+    }
     return m_menu;
   }
 
   /*************************************** buildColumnHeader *************************************/
   /**
-   * Adds column-header filtering, sorting, Hide, Unhide, Insert and Delete in that order, subject
+   * Adds column-header filtering and clearing, sorting, Hide, Unhide, Insert and Delete in that order, subject
    * to each item's configuration and model capability.
    *
    * @return the constructed context menu
@@ -146,13 +154,15 @@ public class TableContextMenuBuilder
   protected ContextMenu buildColumnHeader()
   {
     // build context menu for table-view column header row - add relevant menu items
-    addFilterTextColumn().addSortColumn().addHideColumn().addShowColumn().addInsertColumn().addDeleteColumn();
+    addFilterTextColumn();
+    addClearFilters( true );
+    addSortColumn().addHideColumn().addShowColumn().addInsertColumn().addDeleteColumn();
     return m_menu;
   }
 
   /**************************************** buildRowHeader ***************************************/
   /**
-   * Adds row-header filtering, sorting, Hide, Unhide, Insert and Delete in that order, subject
+   * Adds row-header filtering and clearing, sorting, Hide, Unhide, Insert and Delete in that order, subject
    * to each item's configuration and model capability.
    *
    * @return the constructed context menu
@@ -160,7 +170,9 @@ public class TableContextMenuBuilder
   protected ContextMenu buildRowHeader()
   {
     // build context menu for table-view row header column - add relevant menu items
-    addFilterTextRow().addSortRow().addHideRow().addShowRow().addInsertRow().addDeleteRow();
+    addFilterTextRow();
+    addClearFilters( false );
+    addSortRow().addHideRow().addShowRow().addInsertRow().addDeleteRow();
     return m_menu;
   }
 
@@ -584,6 +596,53 @@ public class TableContextMenuBuilder
     }
 
     return this;
+  }
+
+  /**************************************** addClearFilters **************************************/
+  private void addClearFilters( boolean columns )
+  {
+    // use the header's data index and the same setting as its text filter submenu
+    var view = m_view;
+    var setting = columns ? TableContextMenu.TableMenuItems.COLUMN_FILTER_TEXT
+        : TableContextMenu.TableMenuItems.ROW_FILTER_TEXT;
+    var axis = columns ? view.getColumnsAxis() : view.getRowsAxis();
+    int index = columns ? m_triggerCol : m_triggerRow;
+    if ( !TableContextMenu.isEnabled( view, setting ) || !axis.isVisible( index ) )
+      return;
+
+    int header = axis.getDataIndex( index );
+    if ( axis.hasFilter( header ) )
+    {
+      var clear = new MenuItem( "Clear filter" );
+      clear.setOnAction( event ->
+      {
+        if ( axis.isVisible( index ) && axis.getDataIndex( index ) == header )
+        {
+          if ( columns )
+            Filter.clearColumnFilter( view, index );
+          else
+            Filter.clearRowFilter( view, index );
+        }
+      } );
+      m_menu.getItems().add( clear );
+    }
+
+    // offer the wider scope only when another header of this kind is filtered
+    if ( axis.hasOtherFilters( header ) )
+    {
+      var clearAll = new MenuItem( "Clear all filters" );
+      clearAll.setOnAction( event ->
+      {
+        if ( axis.isVisible( index ) && axis.getDataIndex( index ) == header )
+        {
+          if ( columns )
+            Filter.clearColumnFilters( view );
+          else
+            Filter.clearRowFilters( view );
+        }
+      } );
+      m_menu.getItems().add( clearAll );
+    }
   }
 
   /**************************************** addSortColumn ****************************************/

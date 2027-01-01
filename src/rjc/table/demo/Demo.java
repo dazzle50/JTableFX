@@ -57,13 +57,18 @@ public class Demo extends Application
   {
     // create demo application window
     JTABLEFX_ICON = new Image( getClass().getResourceAsStream( "JTableFX-icon64.png" ) );
-    Scene scene = new Scene( new DemoContents() );
+    var contents = new DemoContents();
+    Scene scene = new Scene( contents );
     primaryStage.setScene( scene );
     primaryStage.setTitle( "JTableFX  " + Utils.VERSION + " demo application" );
     primaryStage.getIcons().add( JTABLEFX_ICON );
 
     // close demo app when main window is closed (in case other windows are open)
-    primaryStage.setOnHidden( event -> Platform.exit() );
+    primaryStage.setOnHidden( event ->
+    {
+      contents.dispose();
+      Platform.exit();
+    } );
 
     // open demo app window
     primaryStage.setWidth( 1000 );

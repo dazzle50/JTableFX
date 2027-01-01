@@ -106,8 +106,10 @@ public class DemoContents extends GridPane
   {
     // open new window with different views to same data
     Stage stage = new Stage();
-    stage.setScene( new Scene( getTabs() ) );
+    TabPane tabs = getTabs();
+    stage.setScene( new Scene( tabs ) );
     stage.setTitle( "New window" );
+    stage.setOnHidden( event -> disposeTabs( tabs ) );
     stage.show();
   }
 
@@ -116,8 +118,16 @@ public class DemoContents extends GridPane
   {
     // when selected tab changes, request focus for the newly selected tab contents
     TabPane tabs = new TabPane();
-    tabs.getSelectionModel().selectedItemProperty().addListener(
-        ( property, oldTab, newTab ) -> Platform.runLater( () -> ( newTab.getContent() ).requestFocus() ) );
+    tabs.getSelectionModel().selectedItemProperty().addListener( ( property, oldTab, newTab ) ->
+    {
+      if ( newTab != null )
+        Platform.runLater( () ->
+        {
+          Node content = newTab.getContent();
+          if ( content != null && ( !( content instanceof TableView view ) || !view.isDisposed() ) )
+            content.requestFocus();
+        } );
+    } );
 
     // create demo tabs with shared undostack & status
     tabs.getTabs().add( new DemoDefaultTab( m_undostack, m_status ) );
@@ -126,6 +136,22 @@ public class DemoContents extends GridPane
     tabs.getTabs().add( new DemoFieldsTab( m_undostack, m_status ) );
 
     return tabs;
+  }
+
+  /******************************************* dispose *******************************************/
+  void dispose()
+  {
+    // permanently retire the main window's table tabs when the application closes
+    disposeTabs( m_tabs );
+  }
+
+  /***************************************** disposeTabs *****************************************/
+  private void disposeTabs( TabPane tabs )
+  {
+    // demo windows are retired when closed, including tabs that were never selected
+    for ( var tab : tabs.getTabs() )
+      if ( tab.getContent() instanceof TableView view )
+        view.dispose();
   }
 
   /**************************************** getStatusBar *****************************************/

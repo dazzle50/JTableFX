@@ -18,8 +18,12 @@
 
 package rjc.table.view.axis;
 
-import java.util.Arrays;
+import java.util.BitSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.IntPredicate;
 
 import rjc.table.HashSetInt;
 import rjc.table.Utils;
@@ -75,6 +79,7 @@ public class TableAxis implements IListener
   // axis components
   private final ReadOnlyInteger   m_countProperty;
   private final IndexMapping      m_viewDataMapping;
+  private final AxisFilters       m_filters;                        // conditions on this axis's headers
   private final IndexSize         m_dataNominalSize;
   private final PixelCache        m_startPixelCache;
   private final ObservableInteger m_totalPixelsCache;
@@ -84,6 +89,7 @@ public class TableAxis implements IListener
   private int                     m_minimumSize;
   private int                     m_headerSize;
   private ReadOnlyDouble          m_zoomProperty;
+  private boolean                 m_disposed;                       // count and zoom subscriptions have been detached
 
   /***************************************** constructor *****************************************/
   /**
@@ -103,34 +109,106 @@ public class TableAxis implements IListener
     // initialise components
     m_countProperty = countProperty;
     m_viewDataMapping = new IndexMapping();
+    m_filters = new AxisFilters();
     m_dataNominalSize = new IndexSize();
     m_startPixelCache = new PixelCache();
     m_totalPixelsCache = new ObservableInteger( INVALID );
 
-    // listen for count changes
-    m_countProperty.addListener( this );
-
-    // apply default settings
-    reset();
-  }
-
-  /******************************************** reset ********************************************/
-  /**
-   * Resets the axis to default state, clearing all mappings, sizes, and visibility overrides.
-   */
-  public void reset()
-  {
-    // reset mapping and sizing components
-    m_viewDataMapping.reset();
-    m_dataNominalSize.reset();
-    m_startPixelCache.clear();
-    m_totalPixelsCache.set( INVALID );
-
-    // set default sizing values
+    // set initial sizing values before observing count changes
     m_defaultSize = 100;
     m_minimumSize = 20;
     m_headerSize = 50;
-    mappingChanged();
+    m_countProperty.addListener( this );
+  }
+
+  /****************************************** hasFilters *****************************************/
+  public boolean hasFilters()
+  {
+    // report whether any source header has active criteria
+    return m_filters.hasFilters();
+  }
+
+  /****************************************** hasFilter ******************************************/
+  public boolean hasFilter( int dataIndex )
+  {
+    // query the criteria at a source header's data index
+    return m_filters.hasFilter( dataIndex );
+  }
+
+  /**************************************** hasOtherFilters **************************************/
+  public boolean hasOtherFilters( int dataIndex )
+  {
+    // query whether another source header has criteria
+    return m_filters.hasOtherFilters( dataIndex );
+  }
+
+  /***************************************** appendFilter ****************************************/
+  public void appendFilter( int dataIndex, FilterCondition condition )
+  {
+    // only existing source headers can own criteria
+    m_filters.append( Objects.checkIndex( dataIndex, getCount() ), condition );
+  }
+
+  /*************************************** removeLastFilter **************************************/
+  public FilterCondition removeLastFilter( int dataIndex )
+  {
+    // undo the latest occurrence on an existing header
+    return m_filters.removeLast( Objects.checkIndex( dataIndex, getCount() ) );
+  }
+
+  /*************************************** prepareFilterScan *************************************/
+  public IntPredicate prepareFilterScan( int excludedHeader, AxisFilters.CellValue values )
+  {
+    // prepare a scan over the criteria that will remain after a single-header clear
+    Objects.checkIndex( excludedHeader, getCount() );
+    return m_filters.prepareScan( excludedHeader, values );
+  }
+
+  /**************************************** detachFilters ****************************************/
+  public Map<Integer, List<FilterCondition>> detachFilters( int header )
+  {
+    // capture the criteria removed from one header or from the entire axis
+    return header == INVALID ? m_filters.detachAll() : m_filters.detach( Objects.checkIndex( header, getCount() ) );
+  }
+
+  /************************************** validateFilterRestore **********************************/
+  public void validateFilterRestore( Map<Integer, List<FilterCondition>> groups )
+  {
+    // allow a command to preflight all axes before restoring any criteria
+    m_filters.validateRestore( groups, getCount() );
+  }
+
+  /**************************************** restoreFilters ***************************************/
+  public void restoreFilters( Map<Integer, List<FilterCondition>> groups )
+  {
+    // restore a snapshot only when every group still belongs to an existing header
+    m_filters.restore( groups, getCount() );
+  }
+
+  /**************************************** discardFilters ***************************************/
+  public void discardFilters( Set<Integer> headers )
+  {
+    // discard only the groups already saved by the command
+    m_filters.discard( headers );
+  }
+
+  /******************************************* dispose *******************************************/
+  public void dispose()
+  {
+    // release the subscriptions that keep this axis and its owner reachable
+    if ( m_disposed )
+      return;
+    m_disposed = true;
+    m_countProperty.removeListener( this );
+    if ( m_zoomProperty != null )
+      m_zoomProperty.removeListener( this );
+  }
+
+  /***************************************** isDisposed ******************************************/
+  public boolean isDisposed()
+  {
+    // structural history skips axes whose subscriptions were retired
+    return m_disposed;
   }
 
   /******************************************** slot *********************************************/
@@ -143,9 +221,12 @@ public class TableAxis implements IListener
       int oldCount = (int) msg[0];
       int newCount = m_countProperty.get();
 
-      // remove size data beyond new count if reduced
+      // discard state beyond the new count
       if ( newCount < oldCount )
+      {
         m_dataNominalSize.truncate( newCount );
+        m_filters.truncate( newCount );
+      }
 
       // invalidate caches affected by count change
       m_totalPixelsCache.set( INVALID );
@@ -234,21 +315,18 @@ public class TableAxis implements IListener
     if ( count == 0 || minViewIndex < FIRSTCELL || maxViewIndex >= count || minViewIndex > maxViewIndex )
       throw new IllegalArgumentException( "Invalid view index range: " + minViewIndex + " to " + maxViewIndex );
 
-    // worst case: every index in the inclusive range is visible
-    int[] visible = new int[maxViewIndex - minViewIndex + 1];
+    // count visible positions without building pixel geometry or a temporary index array
     int visibleCount = 0;
-    int pixelStart = getPixelStart( minViewIndex, 0 );
-
-    // inclusive upper bound — fixes the off-by-one drop of maxViewIndex
     for ( int viewIndex = minViewIndex; viewIndex <= maxViewIndex; viewIndex++ )
-    {
-      int pixelEnd = getPixelStart( viewIndex + 1, 0 );
-      if ( pixelEnd - pixelStart > 0 )
-        visible[visibleCount++] = viewIndex;
-      pixelStart = pixelEnd;
-    }
+      if ( m_dataNominalSize.getSize( m_viewDataMapping.getDataIndex( viewIndex ) ) > 0 )
+        visibleCount++;
 
-    return Arrays.copyOf( visible, visibleCount );
+    int[] visible = new int[visibleCount];
+    int position = 0;
+    for ( int viewIndex = minViewIndex; position < visibleCount; viewIndex++ )
+      if ( m_dataNominalSize.getSize( m_viewDataMapping.getDataIndex( viewIndex ) ) > 0 )
+        visible[position++] = viewIndex;
+    return visible;
   }
 
   /***************************************** getVisible ******************************************/
@@ -524,29 +602,26 @@ public class TableAxis implements IListener
   /**
    * Sets the nominal minimum allowed size for all indices, retroactively enforcing it.
    * 
-   * @param minSize new minimum size (must be >= 0)
+   * @param minSize new minimum size from 1 to 32,766
    */
   public void setMinimumNominalSize( int minSize )
   {
-    // validate input
-    if ( minSize < 0 )
-      throw new IllegalArgumentException( "Minimum size must be at least zero " + minSize );
+    // validate before narrowing and reserve the default marker
+    if ( minSize < 1 || minSize >= IndexSize.DEFAULT )
+      throw new IllegalArgumentException( "Invalid minimum size: " + minSize );
 
     // update if changed
     if ( m_minimumSize != minSize )
     {
-      // ensure default size respects new minimum
-      if ( m_defaultSize < minSize )
-        setDefaultNominalSize( minSize );
-
       // enforce new minimum on all existing size exceptions
       if ( minSize > m_minimumSize )
         m_dataNominalSize.applyMinimumSize( (short) minSize );
 
       // invalidate caches as sizes may have changed
-      m_totalPixelsCache.set( INVALID );
-      m_startPixelCache.clear();
       m_minimumSize = minSize;
+      m_defaultSize = Math.max( m_defaultSize, minSize );
+      m_startPixelCache.clear();
+      m_totalPixelsCache.set( INVALID );
     }
   }
 
@@ -577,40 +652,59 @@ public class TableAxis implements IListener
 
   /**************************************** setNominalSize ***************************************/
   /**
-   * Sets nominal size for an individual data-index, overriding the default.
+   * Sets the nominal size of a body cell, preserving its visibility.
    * 
    * @param dataIndex data index to set size for
-   * @param newSize   new size in nominal pixels (enforced to be >= minimum size)
+   * @param newSize   positive magnitude from 1 to 32,766, clamped to the configured minimum
    */
   public void setNominalSize( int dataIndex, int newSize )
   {
-    // validate index is within valid body cell range
+    // validate the index and magnitude before changing sizes or pixel caches
     if ( dataIndex < FIRSTCELL || dataIndex >= getCount() )
       throw new IndexOutOfBoundsException( "Index=" + dataIndex + " but count=" + getCount() );
+    if ( newSize < 1 || newSize >= IndexSize.DEFAULT )
+      throw new IllegalArgumentException( "Invalid nominal size: " + newSize );
 
-    // enforce minimum size constraint, being aware negative sizes indicates hidden
-    if ( newSize < 0 )
-      newSize = -newSize < m_minimumSize ? -m_minimumSize : newSize;
-    else
-      newSize = newSize < m_minimumSize ? m_minimumSize : newSize;
-
-    // calculate current zoomed size for comparison
+    // resize the magnitude while retaining the sign that controls visibility
     short oldNominal = m_dataNominalSize.getSize( dataIndex );
-    int zoomOld = 0;
-    if ( oldNominal > 0 )
-      zoomOld = oldNominal == IndexSize.DEFAULT ? zoom( m_defaultSize ) : zoom( oldNominal );
-
-    // store new nominal size
-    m_dataNominalSize.setSize( dataIndex, (short) newSize );
+    int magnitude = Math.max( newSize, m_minimumSize );
+    short newNominal = (short) ( oldNominal < 0 ? -magnitude : magnitude );
+    m_dataNominalSize.setSize( dataIndex, newNominal );
 
     // update caches only if zoomed pixel size actually changed
-    int zoomNew = newSize < 0 ? 0 : ( newSize == IndexSize.DEFAULT ? zoom( m_defaultSize ) : zoom( newSize ) );
-
-    if ( zoomNew != zoomOld )
+    int deltaPixels = bodyPixels( newNominal ) - bodyPixels( oldNominal );
+    if ( deltaPixels != 0 )
     {
       int viewIndex = m_viewDataMapping.getViewIndex( dataIndex );
-      truncatePixelCaches( viewIndex, zoomNew - zoomOld );
+      truncatePixelCaches( viewIndex, deltaPixels );
     }
+  }
+
+  /************************************* restoreNominalSizes *************************************/
+  public void restoreNominalSizes( Map<Integer, Short> sizes )
+  {
+    // validate resize command snapshots before restoring exact magnitudes and default markers
+    if ( sizes.isEmpty() )
+      return;
+    for ( var entry : sizes.entrySet() )
+    {
+      int index = entry.getKey();
+      if ( index < FIRSTCELL || index >= getCount() )
+        throw new IndexOutOfBoundsException( "Index=" + index + " but count=" + getCount() );
+      IndexSize.validateStoredSize( entry.getValue() );
+    }
+
+    // keep current visibility because resize replay only restores magnitudes
+    for ( var entry : sizes.entrySet() )
+    {
+      int index = entry.getKey();
+      int magnitude = Math.abs( entry.getValue() );
+      short size = (short) ( m_dataNominalSize.getSize( index ) < 0 ? -magnitude : magnitude );
+      m_dataNominalSize.setSize( index, size );
+    }
+
+    m_startPixelCache.clear();
+    m_totalPixelsCache.set( INVALID );
   }
 
   /*************************************** getTotalPixels ****************************************/
@@ -657,14 +751,9 @@ public class TableAxis implements IListener
     if ( viewIndex == HEADER )
       return getHeaderPixels();
 
-    // convert to data index and check for hidden or sized state
+    // resolve the body size using the same conversion as totals and resize deltas
     int dataIndex = m_viewDataMapping.getDataIndex( viewIndex );
-    short nominalSize = m_dataNominalSize.getSize( dataIndex );
-    if ( nominalSize <= 0 )
-      return 0; // hidden
-
-    // return zoomed default or exception size
-    return nominalSize == IndexSize.DEFAULT ? zoom( m_defaultSize ) : zoom( nominalSize );
+    return bodyPixels( m_dataNominalSize.getSize( dataIndex ) );
   }
 
   /*************************************** getNominalSize ****************************************/
@@ -735,8 +824,9 @@ public class TableAxis implements IListener
     if ( coordinate < 0 )
       return BEFORE;
 
-    // check if within header area
-    if ( coordinate < getHeaderPixels() )
+    // check the header before applying the body scroll offset
+    int headerPixels = getHeaderPixels();
+    if ( coordinate < headerPixels )
       return HEADER;
 
     // adjust coordinate for scroll position
@@ -746,24 +836,26 @@ public class TableAxis implements IListener
     if ( coordinate >= getTotalPixels() )
       return AFTER;
 
-    // get current cache end position
+    // seed the cache with the first body start even when the header is zero
+    if ( m_startPixelCache.isEmpty() )
+      m_startPixelCache.add( headerPixels );
+
     int position = m_startPixelCache.size() - 1;
-    int start = position < 0 ? 0 : m_startPixelCache.get( position );
+    int start = m_startPixelCache.get( position );
+    if ( coordinate < start )
+      return m_startPixelCache.getIndex( coordinate );
 
-    // extend cache forward if coordinate is beyond cached range
-    if ( coordinate > start )
+    // extend through equal starts until a visible cell's end is past the target
+    int count = getCount();
+    while ( position < count )
     {
-      while ( coordinate > start )
-      {
-        start += getPixelSize( position++ );
-        m_startPixelCache.add( start );
-      }
-      // coordinate exactly at boundary returns next index, else previous
-      return coordinate == start ? position : position - 1;
+      start += getPixelSize( position );
+      m_startPixelCache.add( start );
+      if ( coordinate < start )
+        return position;
+      position++;
     }
-
-    // binary search cached range for coordinate
-    return m_startPixelCache.getIndex( coordinate );
+    return AFTER;
   }
 
   /************************************ getNonDefaultIndexes *************************************/
@@ -818,6 +910,10 @@ public class TableAxis implements IListener
    */
   public void setZoomProperty( ReadOnlyDouble zoomProperty )
   {
+    // leave a retired axis detached from zoom changes
+    if ( m_disposed )
+      return;
+
     // remove listener from previous property
     if ( m_zoomProperty != null )
       m_zoomProperty.removeListener( this );
@@ -844,7 +940,7 @@ public class TableAxis implements IListener
     // attempt to hide each index and track which actually changed
     var hidden = new HashSetInt();
     for ( int index : dataIndexes.toArray() )
-      if ( m_dataNominalSize.hide( index ) )
+      if ( index >= 0 && index < getCount() && m_dataNominalSize.hide( index ) )
         hidden.add( index );
 
     // return null if no changes occurred
@@ -869,7 +965,7 @@ public class TableAxis implements IListener
     // attempt to unhide each index and track which actually changed
     var shown = new HashSetInt();
     for ( int index : dataIndexes.toArray() )
-      if ( m_dataNominalSize.unhide( index ) )
+      if ( index >= 0 && index < getCount() && m_dataNominalSize.unhide( index ) )
         shown.add( index );
 
     // return null if no changes occurred
@@ -894,13 +990,65 @@ public class TableAxis implements IListener
     var shown = m_dataNominalSize.unhideAll();
 
     // return null if no changes occurred
-    if ( shown.isEmpty() )
+    if ( shown == null )
       return null;
 
     // invalidate all pixel caches
     m_startPixelCache.clear();
     m_totalPixelsCache.set( INVALID );
     return shown;
+  }
+
+  /*************************************** isManuallyHidden **************************************/
+  public boolean isManuallyHidden( int dataIndex )
+  {
+    // report the hiding reason independently of the current view order
+    return m_dataNominalSize.isManuallyHidden( dataIndex );
+  }
+
+  /************************************ validateVisibilityChanges ********************************/
+  public void validateVisibilityChanges( BitSet changes )
+  {
+    // validate the complete mask before changing either sizes or caches
+    if ( changes.nextSetBit( getCount() ) >= 0 )
+      throw new IndexOutOfBoundsException( "Visibility change exceeds axis count " + getCount() );
+    m_dataNominalSize.validateVisibilityChanges( changes );
+  }
+
+  /**************************************** toggleVisibility *************************************/
+  public void toggleVisibility( BitSet changes )
+  {
+    // apply sign-only replay in one batch
+    if ( changes.isEmpty() )
+      return;
+    validateVisibilityChanges( changes );
+    m_dataNominalSize.toggleVisibility( changes );
+    invalidateVisibilityPixels();
+  }
+
+  /***************************************** restoreHidden ***************************************/
+  public void restoreHidden( BitSet manual, BitSet other )
+  {
+    // undo Unhide as one batch while preserving both hiding reasons
+    validateVisibilityChanges( other );
+    if ( manual.nextSetBit( getCount() ) >= 0 || manual.intersects( other ) )
+      throw new IllegalArgumentException( "Invalid manual visibility restore mask" );
+
+    if ( manual.isEmpty() && other.isEmpty() )
+      return;
+    for ( int index = manual.nextSetBit( 0 ); index >= 0; index = manual.nextSetBit( index + 1 ) )
+      m_dataNominalSize.hide( index );
+    if ( !other.isEmpty() )
+      m_dataNominalSize.toggleVisibility( other );
+    invalidateVisibilityPixels();
+  }
+
+  /************************************** invalidateVisibilityPixels *****************************/
+  private void invalidateVisibilityPixels()
+  {
+    // invalidate both caches once after applying a visibility batch
+    m_startPixelCache.clear();
+    m_totalPixelsCache.set( INVALID );
   }
 
   /*********************************** getHiddenViewIndexes **************************************/
@@ -958,6 +1106,61 @@ public class TableAxis implements IListener
 
     // apply zoom factor and round to integer
     return (int) ( size * m_zoomProperty.get() );
+  }
+
+  /****************************************** bodyPixels *****************************************/
+  private int bodyPixels( short size )
+  {
+    // convert a signed nominal body size independently of header scaling
+    return IndexSize.toPixels( size, m_defaultSize, m_zoomProperty != null ? m_zoomProperty.get() : 1.0 );
+  }
+
+  // local state removed with a contiguous data run
+  public static final class RemovedRun
+  {
+    private final int[][]                             m_mapping; // original view positions
+    private final short[]                             m_sizes;   // signed sizes of the removed items
+    private final BitSet                              m_manual;  // manual hiding flags relative to the run
+    private final Map<Integer, List<FilterCondition>> m_filters; // criteria removed with the run
+
+    /***************************************** constructor *****************************************/
+    private RemovedRun( int[][] mapping, short[] sizes, BitSet manual, Map<Integer, List<FilterCondition>> filters )
+    {
+      // keep the axis snapshots together and opaque to history callers
+      m_mapping = mapping;
+      m_sizes = sizes;
+      m_manual = manual;
+      m_filters = filters;
+    }
+  }
+
+  /****************************************** removeRun ******************************************/
+  public RemovedRun removeRun( int start, int count )
+  {
+    // move the surviving state before the model count shrinks
+    BitSet manual = getManualFlags( start, count );
+    int[][] mapping = deleteMapping( start, count );
+    var filters = m_filters.delete( start, count );
+    short[] sizes = deleteSizes( start, count );
+    return new RemovedRun( mapping, sizes, manual, filters );
+  }
+
+  /****************************************** insertRun ******************************************/
+  public void insertRun( int start, int count, RemovedRun saved )
+  {
+    // open the gap before restoring any captured groups at their original data indexes
+    m_filters.insert( start, count );
+    if ( saved == null )
+    {
+      insertMapping( start, count );
+      insertSizes( start, count );
+    }
+    else
+    {
+      insertMapping( start, count, saved.m_mapping );
+      restoreFilters( saved.m_filters );
+      insertSizes( start, saved.m_sizes, saved.m_manual );
+    }
   }
 
   /**************************************** deleteMapping ****************************************/
@@ -1055,6 +1258,26 @@ public class TableAxis implements IListener
     m_totalPixelsCache.set( INVALID );
   }
 
+  /***************************************** getManualFlags **************************************/
+  public BitSet getManualFlags( int start, int count )
+  {
+    // snapshot the hiding reasons for the run before structural deletion
+    return m_dataNominalSize.getManualFlags( start, count );
+  }
+
+  /****************************************** insertSizes ****************************************/
+  public void insertSizes( int start, short[] sizes, BitSet manual )
+  {
+    // validate relative flags against the signed snapshot before inserting the run
+    for ( int bit = manual.nextSetBit( 0 ); bit >= 0; bit = manual.nextSetBit( bit + 1 ) )
+      if ( bit >= sizes.length || sizes[bit] >= 0 )
+        throw new IllegalArgumentException( "Manual flag requires a hidden size in the restored run" );
+
+    m_dataNominalSize.insertSizes( start, sizes );
+    m_dataNominalSize.restoreManualFlags( start, manual );
+    invalidateVisibilityPixels();
+  }
+
   /**
    * Inserts {@code count} default-sized entries at {@code start} in the nominal-size store,
    * shifting all higher entries upward, then invalidates pixel caches.
@@ -1075,23 +1298,18 @@ public class TableAxis implements IListener
 
   /****************************************** swapSizes ******************************************/
   /**
-   * Swaps the nominal sizes of two data indices, invalidating pixel caches.
-   * Used during reorder operations to keep index sizes aligned with data positions.
+   * Swaps the nominal sizes, manual flags and filter groups of two data indices.
+   * Used during data reorder operations to keep header state aligned with data positions.
    *
    * @param dataIndex1 first data index
    * @param dataIndex2 second data index
    */
   public void swapSizes( int dataIndex1, int dataIndex2 )
   {
-    short s1 = m_dataNominalSize.getSize( dataIndex1 );
-    short s2 = m_dataNominalSize.getSize( dataIndex2 );
-    // skip if identical — avoids redundant cache thrashing during batch reorders
-    if ( s1 == s2 )
-      return;
-    m_dataNominalSize.setSize( dataIndex1, s2 );
-    m_dataNominalSize.setSize( dataIndex2, s1 );
-    m_startPixelCache.clear();
-    m_totalPixelsCache.set( INVALID );
+    // move filter groups even when both headers have the same size
+    m_filters.swap( dataIndex1, dataIndex2 );
+    if ( m_dataNominalSize.swapSizes( dataIndex1, dataIndex2 ) )
+      invalidateVisibilityPixels();
   }
 
   /************************************* truncatePixelCaches *************************************/

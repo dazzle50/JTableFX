@@ -18,6 +18,8 @@
 
 package rjc.table.view.axis;
 
+import java.util.BitSet;
+
 /*************************************************************************************************/
 /****************** Bidirectional mapping between view-indexes and data-indexes ******************/
 /*************************************************************************************************/
@@ -153,10 +155,29 @@ public class IndexMapping
    */
   public void setMapping( int[] newMapping, IndexSize size, int max )
   {
-    // ensure capacity for all view indices up to max
-    ensureCapacity( max );
+    // validate the complete visible permutation before changing any mapping entries
+    var remaining = new BitSet();
+    int visibleCount = 0;
+    for ( int viewIndex = 0; viewIndex < max; viewIndex++ )
+    {
+      int dataIndex = getDataIndex( viewIndex );
+      if ( size.getSize( dataIndex ) > 0 )
+      {
+        remaining.set( dataIndex );
+        visibleCount++;
+      }
+    }
+    if ( newMapping.length != visibleCount )
+      throw new IllegalArgumentException( "Mapping must contain every visible data index" );
+    for ( int dataIndex : newMapping )
+    {
+      if ( dataIndex < 0 || !remaining.get( dataIndex ) )
+        throw new IllegalArgumentException( "Invalid or duplicate visible data index: " + dataIndex );
+      remaining.clear( dataIndex );
+    }
 
-    // update mapping for non-hidden view indices from new mapping (used to apply new sorting)
+    // update visible positions and retain the hidden positions
+    ensureCapacity( max );
     int count = 0;
     for ( int viewIndex = 0; viewIndex < max; viewIndex++ )
     {
@@ -166,6 +187,8 @@ public class IndexMapping
         int newDataIndex = newMapping[count++];
         m_dataIndices[viewIndex] = newDataIndex;
       }
+      else
+        m_dataIndices[viewIndex] = oldDataIndex;
     }
 
     // update mapped count to reflect new maximum mapped index
@@ -216,10 +239,15 @@ public class IndexMapping
    */
   public int moveIndices( int[] sortedSourceIndexes, int insertAtViewIndex )
   {
-    // ensure capacity for all affected indices
+    // extend the mapped prefix only when needed and initialise any reused tail slots
     int maxRequiredIndex = Math.max( insertAtViewIndex, sortedSourceIndexes[sortedSourceIndexes.length - 1] );
-    ensureCapacity( maxRequiredIndex + 1 );
-    m_mappedCount = maxRequiredIndex + 1;
+    if ( maxRequiredIndex >= m_mappedCount )
+    {
+      ensureCapacity( maxRequiredIndex + 1 );
+      for ( int i = m_mappedCount; i <= maxRequiredIndex; i++ )
+        m_dataIndices[i] = i;
+      m_mappedCount = maxRequiredIndex + 1;
+    }
 
     // extract data values by removing from highest to lowest index to preserve lower positions during removal
     int[] movedDataIndexes = new int[sortedSourceIndexes.length];
@@ -244,6 +272,7 @@ public class IndexMapping
 
     // update mapped count to include reinserted elements
     m_mappedCount += count;
+    trimIdentityTail();
 
     // return earliest affected index for cache invalidation
     return Math.min( insertPosition, sortedSourceIndexes[0] );
@@ -296,7 +325,7 @@ public class IndexMapping
         removedCount++;
 
     // capture original pairs and build compacted array in a single second pass
-    int[][] captured = new int[removedCount][2];
+    int[][] captured = new int[removedCount][];
     int capturePos = 0;
     int writePos = 0;
     for ( int v = 0; v < m_mappedCount; v++ )
@@ -320,7 +349,7 @@ public class IndexMapping
    * First increments all currently stored data values {@code >= dataStart} by {@code dataCount}
    * to reverse the decrement applied during deletion. Then inserts each captured
    * {@code {viewIndex, dataIndex}} pair back into the stored mapping, shifting existing entries
-   * right to make room.
+   * right in a single backward pass.
    * <p>
    * Captured pairs must be in ascending view-index order as returned by
    * {@link #deleteMapping}.
@@ -331,29 +360,35 @@ public class IndexMapping
    */
   public void insertMapping( int dataStart, int dataCount, int[][] captured )
   {
+    // a run entirely in the implicit identity tail needs no stored entries
     if ( captured.length == 0 )
       return;
 
-    // increment all stored data values above the restored range (reverse the earlier decrement)
-    for ( int v = 0; v < m_mappedCount; v++ )
+    // a previous restore can trim the identity tail that a later fragment needs again
+    int restoredCount = Math.max( m_mappedCount + captured.length, captured[captured.length - 1][0] + 1 );
+    for ( int[] pair : captured )
+      restoredCount = Math.max( restoredCount, pair[1] + 1 );
+    int storedCount = restoredCount - captured.length;
+    ensureCapacity( restoredCount );
+    for ( int v = m_mappedCount; v < storedCount; v++ )
+      m_dataIndices[v] = v;
+
+    // increment data values to reverse the earlier decrement
+    for ( int v = 0; v < storedCount; v++ )
       if ( m_dataIndices[v] >= dataStart )
         m_dataIndices[v] += dataCount;
 
-    // re-insert captured pairs in ascending view-index order; each insertion shifts the tail
-    // right by one so subsequent captured view indexes remain correct
-    for ( int[] pair : captured )
+    // merge from the end so each surviving entry is moved at most once
+    int read = storedCount - 1;
+    int restore = captured.length - 1;
+    for ( int write = restoredCount - 1; restore >= 0; write-- )
     {
-      int viewIndex = pair[0];
-      int dataIndex = pair[1];
-      ensureCapacity( Math.max( viewIndex, m_mappedCount ) + 1 );
-
-      if ( viewIndex < m_mappedCount )
-        // shift right to create slot at viewIndex
-        System.arraycopy( m_dataIndices, viewIndex, m_dataIndices, viewIndex + 1, m_mappedCount - viewIndex );
-
-      m_dataIndices[viewIndex] = dataIndex;
-      m_mappedCount = Math.max( m_mappedCount, viewIndex ) + 1;
+      if ( captured[restore][0] == write )
+        m_dataIndices[write] = captured[restore--][1];
+      else
+        m_dataIndices[write] = m_dataIndices[read--];
     }
+    m_mappedCount = restoredCount;
     trimIdentityTail();
   }
 

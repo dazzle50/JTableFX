@@ -24,6 +24,7 @@ import rjc.table.undo.commands.CommandResize;
 import rjc.table.undo.commands.CommandResizeAll;
 import rjc.table.undo.commands.ICommandResize;
 import rjc.table.view.TableScrollBar;
+import rjc.table.view.TableView;
 import rjc.table.view.axis.TableAxis;
 
 /*************************************************************************************************/
@@ -154,6 +155,18 @@ abstract public class AbstractResizeCursor extends AbstractCursor
     // resize
     m_command.setNewSize( size );
     m_command.redo();
+  }
+
+  /**************************************** releaseResize ****************************************/
+  static void releaseResize( TableView view )
+  {
+    // the resize cursor may still hold the axis and command after the last pointer event
+    if ( m_scrollbar == view.getHorizontalScrollBar() || m_scrollbar == view.getVerticalScrollBar() )
+    {
+      m_axis = null;
+      m_scrollbar = null;
+      m_command = null;
+    }
   }
 
   /********************************************* end *********************************************/

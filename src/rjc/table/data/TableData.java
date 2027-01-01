@@ -45,6 +45,7 @@ public class TableData implements ISignal
 
   // optional arbitrary user data storage for application-specific data
   private Object                  m_userData;
+  private long                    m_dataRevision;                             // version of the size and signalled cell contents
 
   // default cell visual appearance settings applied to all cells
   private CellVisual              m_cellVisual  = new CellVisual();
@@ -84,7 +85,11 @@ public class TableData implements ISignal
     // validate column count is not negative before setting
     if ( columnCount < 0 )
       throw new IllegalArgumentException( "Column count must not be negative " + columnCount );
-    m_columnCount.set( columnCount );
+    if ( columnCount != getColumnCount() )
+    {
+      m_dataRevision++;
+      m_columnCount.set( columnCount );
+    }
   }
 
   /**************************************** getRowCount ******************************************/
@@ -111,7 +116,11 @@ public class TableData implements ISignal
     // validate row count is not negative before setting
     if ( rowCount < 0 )
       throw new IllegalArgumentException( "Row count must not be negative " + rowCount );
-    m_rowCount.set( rowCount );
+    if ( rowCount != getRowCount() )
+    {
+      m_dataRevision++;
+      m_rowCount.set( rowCount );
+    }
   }
 
   /************************************* columnCountProperty *************************************/
@@ -258,6 +267,13 @@ public class TableData implements ISignal
     return "Not implemented";
   }
 
+  /**************************************** getDataRevision ***************************************/
+  final public long getDataRevision()
+  {
+    // allow background work to check for model changes before applying a result on the JavaFX thread
+    return m_dataRevision;
+  }
+
   /************************************** signalCellChanged **************************************/
   /**
    * Notifies observers that a specific cell's value has changed.
@@ -268,6 +284,7 @@ public class TableData implements ISignal
   final public void signalCellChanged( int dataColumn, int dataRow )
   {
     // emit cell-level change signal with coordinates for targeted view updates
+    m_dataRevision++;
     signal( DataChange.CELL_VALUE, dataColumn, dataRow );
   }
 
@@ -280,6 +297,7 @@ public class TableData implements ISignal
   final public void signalColumnChanged( int dataColumn )
   {
     // emit column-level change signal for bulk column updates
+    m_dataRevision++;
     signal( DataChange.COLUMN_VALUES, dataColumn );
   }
 
@@ -292,6 +310,7 @@ public class TableData implements ISignal
   final public void signalRowChanged( int dataRow )
   {
     // emit row-level change signal for bulk row updates
+    m_dataRevision++;
     signal( DataChange.ROW_VALUES, dataRow );
   }
 
@@ -303,6 +322,7 @@ public class TableData implements ISignal
   final public void signalTableChanged()
   {
     // emit table-level change signal for complete table refresh
+    m_dataRevision++;
     signal( DataChange.WHOLE_TABLE );
   }
 

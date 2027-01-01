@@ -176,6 +176,10 @@ public class MousePosition extends ObservablePosition
    */
   public void setXY( int x, int y, boolean updateCursor )
   {
+    // queued revalidation must not inspect a retired view
+    if ( m_view.isDisposed() )
+      return;
+
     // determine mouse cell position
     m_x = x;
     m_y = y;

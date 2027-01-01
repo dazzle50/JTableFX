@@ -136,7 +136,7 @@ public class TableCanvasDraw extends Canvas
     // redraw parts of table or overlay that have been requested
     m_redrawIsRequested.set( false );
 
-    if ( isVisible() )
+    if ( !m_view.isDisposed() && isVisible() )
     {
       // redraw overlay if requested or full redraw requested
       if ( m_overlayRedraw || m_fullRedraw )

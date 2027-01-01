@@ -38,6 +38,7 @@ public class ObservableStatus implements ISignal
   private Level  m_severity;            // severity of status
   private String m_msg;                 // text message for status
   private Timer  m_timer = new Timer(); // timer to clear temporary status
+  private Object m_busyOperation;       // operation owning the current busy status
 
   // enumeration of status severity levels from info through fatal.
   public static enum Level // status types
@@ -86,7 +87,30 @@ public class ObservableStatus implements ISignal
    */
   public void update( Level severity, String msg )
   {
-    // update severity and message
+    // an ordinary status update supersedes any operation's busy message
+    update( severity, msg, null );
+  }
+
+  /******************************************* beginBusy ******************************************/
+  public void beginBusy( Object operation, String message )
+  {
+    // transfer ownership even when consecutive operations display the same message
+    update( Level.BUSY, message, Objects.requireNonNull( operation ) );
+  }
+
+  /******************************************** endBusy *******************************************/
+  public void endBusy( Object operation, Level severity, String message )
+  {
+    // preserve messages or busy states published by a newer operation
+    if ( operation != null && m_busyOperation == operation )
+      update( severity, message );
+  }
+
+  /******************************************** update *******************************************/
+  private void update( Level severity, String msg, Object busyOperation )
+  {
+    // establish ownership before notifying status listeners
+    m_busyOperation = busyOperation;
     if ( severity != m_severity || !Objects.equals( msg, m_msg ) )
     {
       m_severity = severity;

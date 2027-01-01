@@ -43,7 +43,7 @@ import rjc.table.view.editor.EditorTime;
 public class EditableTableView extends TableView
 {
 
-  /************************************* EditableTableView ***************************************/
+  /**************************************** constructor ******************************************/
   /**
    * Constructs an editable table view bound to the given data source.
    *
@@ -52,20 +52,10 @@ public class EditableTableView extends TableView
    */
   public EditableTableView( TableData data, String name )
   {
-    // construct the table view
+    // construct the view and set its initial column widths
     super( data, name );
-  }
 
-  /******************************************* reset *********************************************/
-  /**
-   * Resets the view to its custom default settings, including nominal column widths.
-   */
-  @Override
-  public void reset()
-  {
-    // reset table view to custom settings
-    super.reset();
-
+    // apply the editable demo's initial column widths
     var axis = getColumnsAxis();
     axis.setNominalSize( Column.ReadOnly.ordinal(), 120 );
     axis.setNominalSize( Column.Text.ordinal(), 120 );

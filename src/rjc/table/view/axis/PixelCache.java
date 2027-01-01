@@ -139,22 +139,27 @@ public class PixelCache
 
   /****************************************** getIndex *******************************************/
   /**
-   * Performs a binary search to find the largest index whose cached pixel value is less than or
-   * equal to the specified target value. This is used to determine which cell corresponds to a
-   * given pixel coordinate.
+   * Finds the last cached start at or before the target, including when hidden cells share a start.
    * 
    * @param value
    *              The pixel value to search for
-   * @return The index of the largest cached value <= value, or -1 if all cached values are greater
+   * @return The largest index whose cached value is <= value, or -1 if all cached values are greater
    *         than the target
    */
   public int getIndex( int value )
   {
-    // binary search returns (-(insertion point) - 1) if not found
-    int result = Arrays.binarySearch( m_cache, 0, m_size, value );
-
-    // if exact match or insertion point, adjust to get largest index <= value
-    return result >= 0 ? result : -result - 2;
+    // find the first populated start strictly after the target to skip repeated starts
+    int low = 0;
+    int high = m_size;
+    while ( low < high )
+    {
+      int middle = low + ( high - low ) / 2;
+      if ( m_cache[middle] <= value )
+        low = middle + 1;
+      else
+        high = middle;
+    }
+    return low - 1;
   }
 
   /****************************************** isEmpty ********************************************/

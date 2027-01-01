@@ -26,7 +26,6 @@ import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.paint.Color;
 import javafx.scene.text.FontSmoothingType;
-import rjc.table.view.action.Filter;
 import rjc.table.view.action.Sort;
 import rjc.table.view.action.Sort.SortType;
 import rjc.table.view.axis.TableAxis;
@@ -136,10 +135,14 @@ public class TableOverlay extends Canvas
    */
   private void highlightFilteredColumns()
   {
+    // draw one funnel per visible column with active conditions
+    var axis = m_view.getColumnsAxis();
+    if ( !axis.hasFilters() )
+      return;
     forEachVisibleColumn( viewColumn ->
     {
-      int dataColumn = m_view.getColumnsAxis().getDataIndex( viewColumn );
-      if ( Filter.columnFilterCount.hasFilter( m_view, dataColumn ) )
+      int dataColumn = axis.getDataIndex( viewColumn );
+      if ( axis.hasFilter( dataColumn ) )
         drawFunnel( viewColumn, TableAxis.HEADER );
     } );
   }
@@ -150,10 +153,14 @@ public class TableOverlay extends Canvas
    */
   private void highlightFilteredRows()
   {
+    // draw one funnel per visible row with active conditions
+    var axis = m_view.getRowsAxis();
+    if ( !axis.hasFilters() )
+      return;
     forEachVisibleRow( viewRow ->
     {
-      int dataRow = m_view.getRowsAxis().getDataIndex( viewRow );
-      if ( Filter.rowFilterCount.hasFilter( m_view, dataRow ) )
+      int dataRow = axis.getDataIndex( viewRow );
+      if ( axis.hasFilter( dataRow ) )
         drawFunnel( TableAxis.HEADER, viewRow );
     } );
   }
@@ -335,9 +342,9 @@ public class TableOverlay extends Canvas
     Color colour = m_view.isFocused() ? Colours.SELECTED_BORDER : Colours.SELECTED_BORDER_UNFOCUSED;
     m_gc.setFill( colour );
 
-    // calculate base position for the shape
+    // position the icon relative to the header cell's actual viewport location
     double x = m_view.getColumnStartX( viewColumn ) + xOffset;
-    double y = ( m_view.getRowStartY( viewRow ) + m_view.getRowsAxis().getPixelSize( viewRow ) ) / 2.0 + yOffset;
+    double y = m_view.getRowStartY( viewRow ) + m_view.getRowsAxis().getPixelSize( viewRow ) / 2.0 + yOffset;
 
     // draw each scan line as a filled 1px-high rectangle
     for ( int i = 0; i < shape.length; i++ )

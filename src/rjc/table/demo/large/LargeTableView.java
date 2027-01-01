@@ -32,12 +32,14 @@ public class LargeTableView extends TableView
   /**************************************** constructor ******************************************/
   public LargeTableView( TableData data, String name )
   {
-    // construct customised table view
+    // construct the view and apply the large-table display settings
     super( data, name );
+
+    // set the initial column-header height
     getColumnsAxis().setHeaderNominalSize( 60 );
 
     // when mouse moved to new cell, redraw table to move shading
-    getMouseCell().addListener( ( sender, msg ) -> redraw() );
+    listen( getMouseCell(), ( sender, msg ) -> redraw() );
   }
 
   /**************************************** getCellDrawer ****************************************/

@@ -18,8 +18,9 @@
 
 package rjc.table.undo.commands;
 
+import java.util.BitSet;
+
 import rjc.table.HashSetInt;
-import rjc.table.undo.IUndoCommand;
 import rjc.table.view.TableView;
 import rjc.table.view.axis.TableAxis;
 
@@ -27,61 +28,68 @@ import rjc.table.view.axis.TableAxis;
 /**************** UndoCommand for unhiding hidden columns or rows on a table-view ****************/
 /*************************************************************************************************/
 
-public class CommandUnhideIndexes implements IUndoCommand
+public class CommandUnhideIndexes extends AbstractViewCommand
 {
-  private TableView  m_view;    // table view
-  private TableAxis  m_axis;    // axis for unhiding
-  private HashSetInt m_indexes; // data-indexes being shown
-  private String     m_text;    // text describing command
+  private final HashSetInt m_indexes;               // data-indexes being shown
+  private final BitSet     m_manual = new BitSet(); // revealed indexes previously hidden manually
+  private final BitSet     m_other  = new BitSet(); // revealed indexes previously hidden by another reason
+  private final String     m_text;                  // text describing command
 
   /**************************************** constructor ******************************************/
   public CommandUnhideIndexes( TableView view, TableAxis axis, HashSetInt viewIndexes )
   {
     // prepare unhide command to show specified hidden indexes
-    m_view = view;
-    m_axis = axis;
+    super( view, axis );
 
     // convert view indexes to data indexes and unhide them
     HashSetInt dataIndexes = new HashSetInt( viewIndexes.size() );
     var it = viewIndexes.iterator();
     while ( it.hasNext() )
-      dataIndexes.add( m_axis.getDataIndex( it.next() ) );
+    {
+      int dataIndex = axis.getDataIndex( it.next() );
+      dataIndexes.add( dataIndex );
+      if ( axis.isManuallyHidden( dataIndex ) )
+        m_manual.set( dataIndex );
+    }
 
-    m_indexes = axis.unhide( dataIndexes );
-    m_view.redraw();
+    m_indexes = view.isDisposed() ? null : axis.unhide( dataIndexes );
+    if ( m_indexes != null )
+      for ( int index : m_indexes.toArray() )
+        if ( !m_manual.get( index ) )
+          m_other.set( index );
+    int count = m_indexes == null ? 0 : m_indexes.size();
+    m_text = withViewLabel( "Unhide " + count + ( isColumnAxis() ? " column" : " row" ) + ( count == 1 ? "" : "s" ) );
+    if ( !view.isDisposed() )
+      view.redraw();
   }
 
   /******************************************* redo **********************************************/
   @Override
-  public void redo()
+  protected void redo( TableView view )
   {
     // unhide the indexes
-    m_axis.unhide( m_indexes );
-    m_view.redraw();
+    if ( m_indexes == null )
+      return;
+    getAxis( view ).unhide( m_indexes );
+    view.redraw();
   }
 
   /******************************************* undo **********************************************/
   @Override
-  public void undo()
+  protected void undo( TableView view )
   {
-    // re-hide the indexes
-    m_axis.hide( m_indexes );
-    m_view.redraw();
+    // restore manual and sign-only hiding together
+    if ( m_indexes == null )
+      return;
+    getAxis( view ).restoreHidden( m_manual, m_other );
+    view.redraw();
   }
 
   /******************************************* text **********************************************/
   @Override
   public String text()
   {
-    // construct command description
-    if ( m_text == null )
-    {
-      m_text = "Unhide " + m_indexes.size() + ( m_axis == m_view.getColumnsAxis() ? " column" : " row" )
-          + ( m_indexes.size() > 1 ? "s" : "" );
-
-      if ( m_view.getId() != null )
-        m_text = m_view.getId() + " - " + m_text;
-    }
+    // return the description captured when indexes were unhidden
     return m_text;
   }
 

@@ -77,6 +77,24 @@ abstract public class AbstractCursor extends ImageCursor implements ITableViewCu
     m_event = mouseEvent;
   }
 
+  /***************************************** releaseView *****************************************/
+  public static void releaseView( TableView view )
+  {
+    // release cursor state only where it still refers to the retired view
+    AbstractResizeCursor.releaseResize( view );
+    ( (AbstractReorderCursor) Cursors.COLUMNS_REORDER ).removeMarker( view );
+    ( (AbstractReorderCursor) Cursors.ROWS_REORDER ).removeMarker( view );
+
+    if ( m_view == view )
+    {
+      m_view = null;
+      m_selectCell = null;
+      m_focusCell = null;
+      m_mouseCell = null;
+      m_event = null;
+    }
+  }
+
   /**************************************** handlePressed ****************************************/
   @Override
   public void handlePressed( MouseEvent event )

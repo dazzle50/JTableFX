@@ -28,26 +28,23 @@ import rjc.table.view.axis.TableAxis;
 /******************** UndoCommand for resizing all columns or rows + default *********************/
 /*************************************************************************************************/
 
-public class CommandResizeAll implements ICommandResize
+public class CommandResizeAll extends AbstractViewCommand implements ICommandResize
 {
-  private TableView           m_view;        // table view
-  private TableAxis           m_axis;        // columns or rows being resized
-  private String              m_text;        // text describing command
-
-  private Map<Integer, Short> m_nonDefaults; // map of data-indexes with not-default size
-  private int                 m_oldDefault;  // old default size
-  private int                 m_newDefault;  // new default size
+  private final String              m_text;        // text describing command
+  private final Map<Integer, Short> m_nonDefaults; // map of data-indexes with not-default size
+  private final int                 m_oldDefault;  // old default size
+  private int                       m_newDefault;  // new default size
 
   /**************************************** constructor ******************************************/
   public CommandResizeAll( TableView view, TableAxis axis )
   {
     // prepare resize all command
-    m_view = view;
-    m_axis = axis;
+    super( view, axis );
 
     // get old default size and exceptions before resizing starts
     m_oldDefault = axis.getDefaultNominalSize();
     m_nonDefaults = axis.getNonDefaultIndexes();
+    m_text = withViewLabel( "Resized all " + ( isColumnAxis() ? "columns" : "rows" ) );
   }
 
   /***************************************** setNewSize ******************************************/
@@ -60,37 +57,31 @@ public class CommandResizeAll implements ICommandResize
 
   /******************************************* redo **********************************************/
   @Override
-  public void redo()
+  protected void redo( TableView view )
   {
-    // action command
-    m_axis.setDefaultNominalSize( m_newDefault );
-    m_axis.resetSizeOfAll();
-    m_view.redraw();
+    // set all sizes on the live view's axis to the new default
+    TableAxis axis = getAxis( view );
+    axis.setDefaultNominalSize( m_newDefault );
+    axis.resetSizeOfAll();
+    view.redraw();
   }
 
   /******************************************* undo **********************************************/
   @Override
-  public void undo()
+  protected void undo( TableView view )
   {
-    // revert command
-    m_axis.setDefaultNominalSize( m_oldDefault );
-    m_nonDefaults.forEach( ( index, size ) -> m_axis.setNominalSize( index, size ) );
-    m_view.redraw();
+    // restore the old default and exact size exceptions without changing visibility
+    TableAxis axis = getAxis( view );
+    axis.setDefaultNominalSize( m_oldDefault );
+    axis.restoreNominalSizes( m_nonDefaults );
+    view.redraw();
   }
 
   /******************************************* text **********************************************/
   @Override
   public String text()
   {
-    // command description
-    if ( m_text == null )
-    {
-      m_text = "Resized all" + ( m_axis == m_view.getColumnsAxis() ? " columns" : " rows" );
-
-      if ( m_view.getId() != null )
-        m_text = m_view.getId() + " - " + m_text;
-    }
-
+    // return the saved description independently of the view
     return m_text;
   }
 

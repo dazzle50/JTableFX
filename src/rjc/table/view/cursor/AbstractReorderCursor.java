@@ -18,8 +18,6 @@
 
 package rjc.table.view.cursor;
 
-import java.util.List;
-
 import javafx.geometry.Orientation;
 import javafx.scene.shape.Line;
 import javafx.scene.shape.StrokeLineCap;
@@ -165,10 +163,17 @@ abstract public class AbstractReorderCursor extends AbstractCursor
     m_line.setEndY( y );
   }
 
+  /***************************************** removeMarker ****************************************/
+  void removeMarker( TableView view )
+  {
+    // a shared cursor's insertion line must not retain the retired view as its parent
+    view.remove( m_line );
+  }
+
   /********************************************* end *********************************************/
   protected void end()
   {
-    // if reordering not started, exit immediately
+    // finish the reorder only if this view still owns the insertion marker
     if ( !m_view.contains( m_line ) )
       return;
 
@@ -176,43 +181,60 @@ abstract public class AbstractReorderCursor extends AbstractCursor
     m_view.remove( m_line );
     Orientation orientation = m_line.getStartX() == m_line.getEndX() ? Orientation.HORIZONTAL : Orientation.VERTICAL;
 
-    // reorder in data-model if supported, otherwise reorder view only
+    // translate both the selection and drop boundary for a data-level move
+    boolean columns = orientation == Orientation.HORIZONTAL;
+    var data = m_view.getData();
+    TableAxis axis = columns ? m_view.getColumnsAxis() : m_view.getRowsAxis();
+    boolean reorderData = columns ? data instanceof IDataSwapColumns : data instanceof IDataSwapRows;
+    int boundary = Utils.clamp( m_pos, 0, axis.getCount() );
     IUndoCommand command;
-    if ( orientation == Orientation.HORIZONTAL )
+    int start;
+    if ( reorderData )
     {
-      // columns
-      command = m_view.getData() instanceof IDataSwapColumns
-          ? new CommandReorderData( m_view.getData(), orientation, m_selected, m_pos,
-              List.of( m_view.getColumnsAxis() ) )
-          : new CommandReorderView( m_view, m_view.getColumnsAxis(), m_selected, m_pos );
+      var selectedData = new HashSetInt( m_selected.size() );
+      for ( int index : axis.getDataIndexes( m_selected ) )
+        selectedData.add( index );
+      int dataBoundary = boundary == axis.getCount() ? boundary : axis.getDataIndex( boundary );
+      start = dataBoundary - countBefore( selectedData, dataBoundary );
+      command = new CommandReorderData( data, orientation, selectedData, dataBoundary );
     }
     else
     {
-      // rows
-      command = m_view.getData() instanceof IDataSwapRows
-          ? new CommandReorderData( m_view.getData(), orientation, m_selected, m_pos, List.of( m_view.getRowsAxis() ) )
-          : new CommandReorderView( m_view, m_view.getRowsAxis(), m_selected, m_pos );
+      start = boundary - countBefore( m_selected, boundary );
+      command = new CommandReorderView( m_view, axis, m_selected, boundary );
     }
 
-    // push onto stack will only be successful if command is valid (move resulted in changed order)
-    m_view.getUndoStack().push( command );
-
-    // update selection
-    m_view.getSelection().clear();
-    int start = m_pos - countBefore( m_selected, m_pos );
+    // select the moved records at their new view positions
+    if ( !m_view.getUndoStack().push( command ) )
+      return;
     int end = start + m_selected.size() - 1;
-
-    if ( orientation == Orientation.HORIZONTAL )
+    var moved = new HashSetInt( m_selected.size() );
+    if ( reorderData )
     {
-      m_view.getSelection().select( start, TableAxis.FIRSTCELL, end, TableAxis.AFTER );
-      m_view.getFocusCell().setColumn( start );
-      m_view.getSelectCell().setColumn( end );
+      for ( int viewIndex = 0; viewIndex < axis.getCount(); viewIndex++ )
+      {
+        int dataIndex = axis.getDataIndex( viewIndex );
+        if ( dataIndex >= start && dataIndex <= end )
+          moved.add( viewIndex );
+      }
+    }
+    else
+      for ( int index = start; index <= end; index++ )
+        moved.add( index );
+
+    var positions = moved.toSortedArray();
+    m_view.getSelection().clear();
+    if ( columns )
+    {
+      m_view.getSelection().selectColumns( moved );
+      m_view.getFocusCell().setColumn( positions[0] );
+      m_view.getSelectCell().setColumn( positions[positions.length - 1] );
     }
     else
     {
-      m_view.getSelection().select( TableAxis.FIRSTCELL, start, TableAxis.AFTER, end );
-      m_view.getFocusCell().setRow( start );
-      m_view.getSelectCell().setRow( end );
+      m_view.getSelection().selectRows( moved );
+      m_view.getFocusCell().setRow( positions[0] );
+      m_view.getSelectCell().setRow( positions[positions.length - 1] );
     }
 
     m_view.redraw();

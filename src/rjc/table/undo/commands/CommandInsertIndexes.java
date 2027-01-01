@@ -22,7 +22,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
-import java.util.function.BiFunction;
 
 import javafx.geometry.Orientation;
 import rjc.table.HashSetInt;
@@ -32,6 +31,7 @@ import rjc.table.data.TableData;
 import rjc.table.undo.IUndoCommand;
 import rjc.table.view.TableView;
 import rjc.table.view.axis.TableAxis;
+import rjc.table.view.axis.TableAxis.RemovedRun;
 
 /*************************************************************************************************/
 /************** Undoable command for inserting arbitrary columns or rows in table-data ***********/
@@ -42,7 +42,7 @@ import rjc.table.view.axis.TableAxis;
  * <p>
  * View-based indexes are converted to data-based indexes and grouped into contiguous runs.
  * Insertion is applied high-to-low so that lower run indexes remain valid throughout; each run
- * initially inserts model-default content via a null-element list. Axis sizes and mapping are
+ * initially inserts model-default content via a null-element list. Each participating axis is
  * updated <em>after</em> each data insertion, once the data model has updated its count.
  * Undo deletes the inserted runs low-to-high — the stored data indexes remain correct because
  * each low deletion shifts the next inserted row back to its original stored position —
@@ -57,7 +57,6 @@ import rjc.table.view.axis.TableAxis;
 public class CommandInsertIndexes implements IUndoCommand
 {
   private final TableData      m_data;         // data model on which insertions are performed
-  private final TableAxis      m_axis;         // axis whose sizes must stay aligned with data
   private final Orientation    m_orientation;  // HORIZONTAL for columns, VERTICAL for rows
   private final int[][]        m_runs;         // [startIndex, count] per run, high-to-low
   private final List<Object>[] m_insertedData; // defaults initially, then data captured during undo
@@ -79,22 +78,26 @@ public class CommandInsertIndexes implements IUndoCommand
   @SuppressWarnings( "unchecked" )
   public CommandInsertIndexes( TableView view, Orientation orientation, HashSetInt viewIndexes )
   {
+    // resolve the insertion points against the initiating view only
     m_data = view.getData();
     m_orientation = orientation;
 
-    // resolve the correct axis for view->data index conversion and size management
-    m_axis = orientation == Orientation.HORIZONTAL ? view.getColumnsAxis() : view.getRowsAxis();
+    TableAxis axis = orientation == Orientation.HORIZONTAL ? view.getColumnsAxis() : view.getRowsAxis();
 
     // convert view indexes to sorted data indexes
     int[] viewArray = viewIndexes.toArray();
     int[] raw = new int[viewArray.length];
-    int count = m_axis.getCount();
+    int count = axis.getCount();
     for ( int i = 0; i < viewArray.length; i++ )
     {
       if ( viewArray[i] == count ) // adding to end
         raw[i] = count;
       else
-        raw[i] = m_axis.getDataIndex( viewArray[i] );
+      {
+        raw[i] = axis.getDataIndex( viewArray[i] );
+        if ( raw[i] < 0 )
+          throw new IndexOutOfBoundsException( "Invalid insertion view index " + viewArray[i] );
+      }
     }
     Arrays.sort( raw );
 
@@ -119,21 +122,54 @@ public class CommandInsertIndexes implements IUndoCommand
   @Override
   public void redo()
   {
-    // resolve insertion function once before looping
-    BiFunction<Integer, List<Object>, Boolean> insert = m_orientation == Orientation.HORIZONTAL
-        ? ( (IDataInsertDeleteColumns) m_data )::insertColumns
-        : ( (IDataInsertDeleteRows) m_data )::insertRows;
+    // each replay takes a fresh participant snapshot before changing the model
+    var axes = TableView.getAxesForData( m_data, m_orientation );
 
-    // insert runs high-to-low so lower index positions remain valid throughout;
-    // update axis after data insertion so the data model has already updated its count
+    // insert high to low and only open the axis gaps after the model has updated its count
     for ( int i = 0; i < m_runs.length; i++ )
     {
       // reuse saved objects on redo so references held by other commands remain valid
-      if ( !insert.apply( m_runs[i][0], m_insertedData[i] ) )
-        throw new IllegalStateException( "Could not insert table data" );
+      int countBeforeInsert = getCount();
+      try
+      {
+        if ( !insertData( i, m_insertedData[i] ) )
+          throw new IllegalStateException( "Could not insert table data" );
+      }
+      catch ( RuntimeException failure )
+      {
+        // only reverse the earlier runs when the model declined this run before insertion
+        if ( getCount() == countBeforeInsert )
+        {
+          try
+          {
+            rollbackRedo( axes, i );
+          }
+          catch ( RuntimeException rollbackFailure )
+          {
+            if ( failure != rollbackFailure )
+              failure.addSuppressed( rollbackFailure );
+          }
+        }
+        throw failure;
+      }
 
-      m_axis.insertSizes( m_runs[i][0], m_runs[i][1] );
-      m_axis.insertMapping( m_runs[i][0], m_runs[i][1] );
+      for ( TableAxis axis : axes )
+        axis.insertRun( m_runs[i][0], m_runs[i][1], null );
+    }
+    m_data.signalTableChanged();
+  }
+
+  /***************************************** rollbackRedo ****************************************/
+  private void rollbackRedo( List<TableAxis> axes, int rejectedRun )
+  {
+    // reverse completed insertions from the lowest data index back to the highest
+    for ( int i = rejectedRun - 1; i >= 0; i-- )
+    {
+      for ( TableAxis axis : axes )
+        axis.removeRun( m_runs[i][0], m_runs[i][1] );
+      List<Object> deleted = deleteData( i );
+      if ( deleted == null || deleted.size() != m_runs[i][1] )
+        throw new IllegalStateException( "Could not roll back inserted table data" );
     }
     m_data.signalTableChanged();
   }
@@ -147,26 +183,104 @@ public class CommandInsertIndexes implements IUndoCommand
   @Override
   public void undo()
   {
-    // resolve deletion function once before looping
-    BiFunction<Integer, Integer, List<Object>> delete = m_orientation == Orientation.HORIZONTAL
-        ? ( (IDataInsertDeleteColumns) m_data )::deleteColumns
-        : ( (IDataInsertDeleteRows) m_data )::deleteRows;
+    // include views opened since the insertion when removing the inserted items
+    var axes = TableView.getAxesForData( m_data, m_orientation );
+    var snapshots = new RemovedRun[m_runs.length][axes.size()];
+    var retained = m_insertedData.clone();
 
     // delete runs low-to-high (reverse of m_runs order); stored data indexes remain correct
     // because each low deletion shifts the next inserted entry back to its original position;
     // remove axis mapping and sizes before data deletion to keep alignment throughout
     for ( int i = m_runs.length - 1; i >= 0; i-- )
     {
-      m_axis.deleteMapping( m_runs[i][0], m_runs[i][1] );
-      m_axis.deleteSizes( m_runs[i][0], m_runs[i][1] );
+      int countBeforeDelete = getCount();
+      for ( int j = 0; j < axes.size(); j++ )
+        snapshots[i][j] = axes.get( j ).removeRun( m_runs[i][0], m_runs[i][1] );
+
+      List<Object> deleted;
+      try
+      {
+        deleted = deleteData( i );
+      }
+      catch ( RuntimeException failure )
+      {
+        // a throwing model can be rolled back when it rejected the run before removing its data
+        if ( getCount() == countBeforeDelete )
+        {
+          try
+          {
+            rollbackUndo( axes, snapshots, retained, i );
+          }
+          catch ( RuntimeException rollbackFailure )
+          {
+            if ( failure != rollbackFailure )
+              failure.addSuppressed( rollbackFailure );
+          }
+        }
+        throw failure;
+      }
+      if ( deleted == null )
+      {
+        rollbackUndo( axes, snapshots, retained, i );
+        throw new IllegalStateException( "Could not remove inserted table data" );
+      }
+      if ( deleted.size() != m_runs[i][1] )
+        throw new IllegalStateException( "Could not retain inserted table data for redo" );
 
       // retain a separate list of the removed objects for the next redo
-      List<Object> deleted = delete.apply( m_runs[i][0], m_runs[i][1] );
-      if ( deleted == null || deleted.size() != m_runs[i][1] )
-        throw new IllegalStateException( "Could not retain inserted table data for redo" );
-      m_insertedData[i] = new ArrayList<>( deleted );
+      retained[i] = new ArrayList<>( deleted );
+    }
+    System.arraycopy( retained, 0, m_insertedData, 0, retained.length );
+    m_data.signalTableChanged();
+  }
+
+  /***************************************** rollbackUndo ****************************************/
+  private void rollbackUndo( List<TableAxis> axes, RemovedRun[][] snapshots, List<Object>[] retained, int run )
+  {
+    // the rejected run still has its data, while earlier removals must be restored before their axes
+    restoreAxes( axes, snapshots[run], run );
+    for ( int i = run + 1; i < m_runs.length; i++ )
+    {
+      if ( !insertData( i, retained[i] ) )
+        throw new IllegalStateException( "Could not roll back removal of inserted table data" );
+      restoreAxes( axes, snapshots[i], i );
     }
     m_data.signalTableChanged();
+  }
+
+  /******************************************* getCount ******************************************/
+  private int getCount()
+  {
+    // read the model count for the affected orientation
+    return m_orientation == Orientation.HORIZONTAL ? m_data.getColumnCount() : m_data.getRowCount();
+  }
+
+  /****************************************** insertData *****************************************/
+  private boolean insertData( int run, List<Object> records )
+  {
+    // insert model records once at the saved data boundary
+    int start = m_runs[run][0];
+    return m_orientation == Orientation.HORIZONTAL
+        ? ( (IDataInsertDeleteColumns) m_data ).insertColumns( start, records )
+        : ( (IDataInsertDeleteRows) m_data ).insertRows( start, records );
+  }
+
+  /****************************************** deleteData *****************************************/
+  private List<Object> deleteData( int run )
+  {
+    // remove the whole run and return its model records
+    int start = m_runs[run][0];
+    int count = m_runs[run][1];
+    return m_orientation == Orientation.HORIZONTAL ? ( (IDataInsertDeleteColumns) m_data ).deleteColumns( start, count )
+        : ( (IDataInsertDeleteRows) m_data ).deleteRows( start, count );
+  }
+
+  /***************************************** restoreAxes *****************************************/
+  private void restoreAxes( List<TableAxis> axes, RemovedRun[] snapshots, int run )
+  {
+    // use each view's own snapshot when rolling back a rejected undo
+    for ( int i = 0; i < axes.size(); i++ )
+      axes.get( i ).insertRun( m_runs[run][0], m_runs[run][1], snapshots[i] );
   }
 
   /******************************************** text *********************************************/

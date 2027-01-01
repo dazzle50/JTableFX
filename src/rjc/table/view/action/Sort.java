@@ -19,7 +19,6 @@
 package rjc.table.view.action;
 
 import java.util.Arrays;
-import java.util.List;
 import java.util.function.IntFunction;
 
 import javafx.application.Platform;
@@ -31,6 +30,7 @@ import rjc.table.undo.IUndoCommand;
 import rjc.table.undo.commands.CommandSortData;
 import rjc.table.undo.commands.CommandSortView;
 import rjc.table.view.TableView;
+import rjc.table.view.axis.TableAxis;
 
 /*************************************************************************************************/
 /************************* Sort table-view columns/rows via undo command *************************/
@@ -129,58 +129,104 @@ public class Sort
    */
   private static void sortAxis( TableView view, Orientation orientation, int viewIndex, SortType type )
   {
-    // sorting can be slow so update status to busy, and cursor to wait
-    view.setBusyState( true, "Sorting ..." );
+    // only live views can start a sort
+    if ( view.isDisposed() )
+      return;
+
+    // snapshot only the initiating view's visible indexes on the JavaFX thread
+    boolean isVertical = orientation == Orientation.VERTICAL;
+    var keyAxis = isVertical ? view.getColumnsAxis() : view.getRowsAxis();
+    var reorderAxis = isVertical ? view.getRowsAxis() : view.getColumnsAxis();
+    int dataKeyIndex = keyAxis.getDataIndex( viewIndex );
+    if ( dataKeyIndex < 0 )
+      return;
+
+    var data = view.getData();
+    long dataRevision = data.getDataRevision();
+    var visibleViewIndices = reorderAxis.getAllVisible();
+    var beforeDataIndices = new int[visibleViewIndices.length];
+    for ( int i = 0; i < visibleViewIndices.length; i++ )
+      beforeDataIndices[i] = reorderAxis.getDataIndex( visibleViewIndices[i] );
+
+    var operation = view.beginBusyState( "Sorting ..." );
+    if ( !view.isBusyOperation( operation ) )
+      return;
 
     Thread.ofVirtual().start( () ->
     {
       try
       {
-        // axis abstraction: orientation selects the correct reorder and key axes
-        boolean isVertical = orientation == Orientation.VERTICAL;
-        var keyAxis = isVertical ? view.getColumnsAxis() : view.getRowsAxis();
-        var reorderAxis = isVertical ? view.getRowsAxis() : view.getColumnsAxis();
-        int dataKeyIndex = keyAxis.getDataIndex( viewIndex );
-
         // comparator and value fetcher differ only by axis orientation
-        var data = view.getData();
         IntComparator comparator = isVertical ? data.getColumnComparator( dataKeyIndex )
             : data.getRowComparator( dataKeyIndex );
         IntFunction<Object> valueFetcher = isVertical ? row -> data.getValue( dataKeyIndex, row )
             : col -> data.getValue( col, dataKeyIndex );
 
-        // convert view indices to data indices
-        var visibleViewIndices = reorderAxis.getAllVisible();
-        var beforeDataIndices = new int[visibleViewIndices.length];
-        for ( int i = 0; i < visibleViewIndices.length; i++ )
-          beforeDataIndices[i] = reorderAxis.getDataIndex( visibleViewIndices[i] );
-
-        // perform sort and if change create command
+        // calculate the order in the background and apply it at a JavaFX command boundary
         var afterDataIndices = getSortedDataIndices( beforeDataIndices, valueFetcher, comparator, type );
-        if ( !Arrays.equals( beforeDataIndices, afterDataIndices ) )
+        Platform.runLater( () ->
         {
-          // choose command based on whether the data layer supports direct swapping
-          boolean canSwapData = orientation == Orientation.VERTICAL ? data instanceof IDataSwapRows
-              : data instanceof IDataSwapColumns;
-          var axes = List.of( orientation == Orientation.VERTICAL ? view.getRowsAxis() : view.getColumnsAxis() );
+          if ( !view.isBusyOperation( operation ) )
+            return;
 
-          IUndoCommand command = canSwapData
-              ? new CommandSortData( data, orientation, beforeDataIndices, afterDataIndices, dataKeyIndex, type, axes )
-              : new CommandSortView( view, reorderAxis, visibleViewIndices, afterDataIndices, dataKeyIndex, type );
-          view.getUndoStack().push( command );
-        }
-
-        Platform.runLater( () -> view.setBusyState( false, null ) );
+          Exception failure = null;
+          try
+          {
+            // a model change or a different visible view order invalidates the saved data slots
+            if ( data.getDataRevision() == dataRevision && !Arrays.equals( beforeDataIndices, afterDataIndices )
+                && keyAxis.getDataIndex( viewIndex ) == dataKeyIndex
+                && matchesVisibleOrder( reorderAxis, visibleViewIndices, beforeDataIndices ) )
+            {
+              boolean canSwapData = isVertical ? data instanceof IDataSwapRows : data instanceof IDataSwapColumns;
+              IUndoCommand command = canSwapData
+                  ? new CommandSortData( data, orientation, beforeDataIndices, afterDataIndices, dataKeyIndex, type )
+                  : new CommandSortView( view, reorderAxis, visibleViewIndices, afterDataIndices, dataKeyIndex, type );
+              view.getUndoStack().push( command );
+            }
+          }
+          catch ( Exception ex )
+          {
+            failure = ex;
+          }
+          finally
+          {
+            finishSort( view, operation, failure );
+          }
+        } );
       }
       catch ( Exception ex )
       {
-        Platform.runLater( () ->
-        {
-          view.setBusyState( false, null );
-          view.getStatus().update( Level.ERROR, "Sort failed: " + ex.toString() );
-        } );
+        Platform.runLater( () -> finishSort( view, operation, ex ) );
       }
     } );
+  }
+
+  /************************************** matchesVisibleOrder ************************************/
+  private static boolean matchesVisibleOrder( TableAxis axis, int[] viewIndexes, int[] dataIndexes )
+  {
+    // compare directly with the saved visible sequence, including its mapped data indexes
+    int position = 0;
+    int count = axis.getCount();
+    for ( int viewIndex = 0; viewIndex < count; viewIndex++ )
+    {
+      if ( !axis.isVisible( viewIndex ) )
+        continue;
+      if ( position == viewIndexes.length || viewIndexes[position] != viewIndex
+          || dataIndexes[position] != axis.getDataIndex( viewIndex ) )
+        return false;
+      position++;
+    }
+    return position == viewIndexes.length;
+  }
+
+  /***************************************** finishSort ******************************************/
+  private static void finishSort( TableView view, Object operation, Exception failure )
+  {
+    // clear or replace only the status owned by this sort
+    if ( failure == null )
+      view.finishBusyState( operation, Level.INFO, null );
+    else
+      view.finishBusyState( operation, Level.ERROR, "Sort failed: " + failure );
   }
 
   /************************************ getSortedDataIndices *************************************/

@@ -21,8 +21,6 @@ package rjc.table.undo.commands;
 import rjc.table.HashSetInt;
 import rjc.table.undo.IUndoCommand;
 import rjc.table.view.TableView;
-import rjc.table.view.action.Filter;
-import rjc.table.view.action.WeakFilterCount;
 import rjc.table.view.axis.TableAxis;
 
 /*************************************************************************************************/
@@ -31,29 +29,19 @@ import rjc.table.view.axis.TableAxis;
 
 /**
  * Undoable command for hiding columns or rows in a table view.
- * <p>
- * When created by a filter operation, {@code filterDataIndex} identifies the column or row
- * that the filter is applied to. The corresponding {@link Filter#columnFilterCount} or
- * {@link Filter#rowFilterCount} entry is incremented on construction and {@link #redo()},
- * and decremented on {@link #undo()}, so the overlay can display funnel indicators.
- * Manual hide operations pass {@link #NO_FILTER} to suppress filter-count management entirely.
  *
  * @see IUndoCommand
  * @see TableView
  * @see TableAxis
  */
-public class CommandHideIndexes implements IUndoCommand
+public class CommandHideIndexes extends AbstractViewCommand
 {
-  private final TableView                  m_view;            // table view
-  private final TableAxis                  m_axis;            // axis for hiding
-  private final WeakFilterCount<TableView> m_filterCount;     // resolved filter map, or null for manual hide
-  private final int                        m_filterDataIndex; // filter key data index; unused when m_filterCount null
-  private HashSetInt                       m_indexes;         // data-indexes actually hidden
-  private String                           m_text;            // lazily constructed description for undo/redo UI
+  private final HashSetInt m_indexes; // data-indexes actually hidden
+  private final String     m_text;    // description for undo/redo UI
 
   /**************************************** constructor ******************************************/
   /**
-   * Creates and executes a manual hide command with no filter-count tracking.
+   * Creates and executes a manual hide command for the visible indexes in the supplied set.
    *
    * @param view        the table view
    * @param axis        the axis on which to hide
@@ -61,76 +49,50 @@ public class CommandHideIndexes implements IUndoCommand
    */
   public CommandHideIndexes( TableView view, TableAxis axis, HashSetInt viewIndexes )
   {
-    this( view, axis, viewIndexes, TableAxis.INVALID );
-  }
-
-  /**************************************** constructor ******************************************/
-  /**
-   * Creates and executes a hide command, optionally tracking filter state for overlay highlighting.
-   * <p>
-   * Resolves the appropriate filter-count map from {@code axis} at construction time and stores
-   * it directly, avoiding any per-call axis check in {@link #redo()} and {@link #undo()}.
-   * Increments the map entry — but only when at least one index was actually hidden.
-   *
-   * @param view            the table view
-   * @param axis            the axis on which to hide
-   * @param viewIndexes     the set of view indices to hide
-   * @param filterDataIndex data index of the column or row used as the filter key,
-   *                        or {@link TableAxis#INVALID} for a manual hide
-   */
-  public CommandHideIndexes( TableView view, TableAxis axis, HashSetInt viewIndexes, int filterDataIndex )
-  {
-    // prepare hide command
-    m_view = view;
-    m_axis = axis;
-    m_filterDataIndex = filterDataIndex;
-
-    // resolve filter map once; null signals no filter tracking required
-    m_filterCount = filterDataIndex != TableAxis.INVALID
-        ? ( axis == view.getRowsAxis() ? Filter.columnFilterCount : Filter.rowFilterCount )
-        : null;
-
-    // convert view indexes to data indexes and hide them
+    // collect visible candidates without changing the reason for indexes already hidden
+    super( view, axis );
     HashSetInt dataIndexes = new HashSetInt( viewIndexes.size() );
     var it = viewIndexes.iterator();
-    while ( it.hasNext() )
-      dataIndexes.add( m_axis.getDataIndex( it.next() ) );
+    while ( !view.isDisposed() && it.hasNext() )
+    {
+      int index = it.next();
+      if ( axis.isVisible( index ) )
+        dataIndexes.add( axis.getDataIndex( index ) );
+    }
 
-    m_indexes = m_axis.hide( dataIndexes );
-
-    // increment filter count only when filter-driven and something was actually hidden
-    if ( m_filterCount != null && m_indexes != null && !m_indexes.isEmpty() )
-      m_filterCount.increment( m_view, m_filterDataIndex );
-
-    m_view.redraw();
+    m_indexes = dataIndexes.isEmpty() ? null : axis.hide( dataIndexes );
+    int count = m_indexes == null ? 0 : m_indexes.size();
+    m_text = withViewLabel( "Hide " + count + ( isColumnAxis() ? " column" : " row" ) + ( count == 1 ? "" : "s" ) );
+    if ( !view.isDisposed() )
+      view.redraw();
   }
 
   /******************************************* redo **********************************************/
   /**
-   * Executes the hide operation and increments filter count if filter-driven.
+   * Reapplies the manual hide operation.
    */
   @Override
-  public void redo()
+  protected void redo( TableView view )
   {
-    // hide the indexes and increment filter count if filter-driven
-    m_axis.hide( m_indexes );
-    if ( m_filterCount != null )
-      m_filterCount.increment( m_view, m_filterDataIndex );
-    m_view.redraw();
+    // hide the indexes originally changed by this command
+    if ( !isValid() )
+      return;
+    getAxis( view ).hide( m_indexes );
+    view.redraw();
   }
 
   /******************************************* undo **********************************************/
   /**
-   * Reverses the hide operation and decrements filter count if filter-driven.
+   * Reverses the manual hide operation.
    */
   @Override
-  public void undo()
+  protected void undo( TableView view )
   {
-    // unhide the indexes and decrement filter count if filter-driven
-    m_axis.unhide( m_indexes );
-    if ( m_filterCount != null )
-      m_filterCount.decrement( m_view, m_filterDataIndex );
-    m_view.redraw();
+    // reveal the indexes originally changed by this command
+    if ( !isValid() )
+      return;
+    getAxis( view ).unhide( m_indexes );
+    view.redraw();
   }
 
   /******************************************* text **********************************************/
@@ -142,16 +104,7 @@ public class CommandHideIndexes implements IUndoCommand
   @Override
   public String text()
   {
-    // construct command description lazily
-    if ( m_text == null )
-    {
-      String verb = m_filterCount != null ? "Filter " : "Hide ";
-      m_text = verb + m_indexes.size() + ( m_axis == m_view.getColumnsAxis() ? " column" : " row" )
-          + ( m_indexes.size() > 1 ? "s" : "" );
-
-      if ( m_view.getId() != null )
-        m_text = m_view.getId() + " - " + m_text;
-    }
+    // return the description captured when indexes were hidden
     return m_text;
   }
 
@@ -164,7 +117,7 @@ public class CommandHideIndexes implements IUndoCommand
   @Override
   public boolean isValid()
   {
-    // command is valid only if some indexes were hidden (indicated by m_indexes not null)
+    // record only actual visibility changes
     return m_indexes != null;
   }
 

@@ -62,7 +62,7 @@ public class TableViewComponents extends TableViewParent implements IObservableS
   private TableAxis        m_columnsAxis;         // manages column widths and x-coordinates
   private TableAxis        m_rowsAxis;            // manages row heights and y-coordinates
 
-  private UndoStack        m_undostack;           // undo/redo command stack
+  private UndoStack        m_undostack;           // chosen history, or null until setup assigns or first accesses it
   private ObservableStatus m_status;              // status message observable
   private ObservableDouble m_zoom;                // zoom factor (1.0 = 100%)
 
@@ -71,10 +71,17 @@ public class TableViewComponents extends TableViewParent implements IObservableS
   private ViewPosition     m_selectCell;          // selection anchor position
   private MousePosition    m_mouseCell;           // current mouse position
 
+  /**************************************** constructor ******************************************/
+  protected TableViewComponents( UndoStack undoStack )
+  {
+    // retain the supplied history before view setup, or leave the choice open for the two-argument constructor
+    m_undostack = undoStack;
+  }
+
   /************************************** assembleView ***************************************/
   /**
    * Assembles all table-view components and initialises their relationships.
-   * Creates axes, canvas, scrollbars, and observable positions, then resets to defaults.
+   * Creates axes with initial sizes, canvas, scrollbars, and observable positions.
    */
   void assembleView()
   {
@@ -110,24 +117,9 @@ public class TableViewComponents extends TableViewParent implements IObservableS
     m_selectCell = new ViewPosition( view );
     m_selection = new CellSelection( view );
 
-    // initialise view with default settings
-    reset();
-  }
-
-  /******************************************** reset ********************************************/
-  /**
-   * Resets the table view to default settings.
-   * Clears axes configuration and sets default cell sizes.
-   */
-  public void reset()
-  {
-    // reset axes to initial state
-    getColumnsAxis().reset();
-    getRowsAxis().reset();
-
     // set default row and header sizes
-    getRowsAxis().setDefaultNominalSize( 20 );
-    getRowsAxis().setHeaderNominalSize( 20 );
+    m_rowsAxis.setDefaultNominalSize( 20 );
+    m_rowsAxis.setHeaderNominalSize( 20 );
   }
 
   /**************************************** updateLayout *****************************************/
@@ -207,29 +199,35 @@ public class TableViewComponents extends TableViewParent implements IObservableS
 
   /**************************************** setUndostack *****************************************/
   /**
-   * Sets the undo stack for this table view.
-   * Creates a new stack if null is provided.
+   * Sets the undo stack during setup of a view created with the two-argument constructor.
+   * The choice is final once the stack is set or first requested, since code may already
+   * hold that stack or have recorded commands in it.
    *
-   * @param undostack the undo stack to use, or null to create a new one
+   * @param undostack the stack to use, or null to create a private one
+   * @throws IllegalStateException if a stack has already been assigned or requested, or the view is disposed
    */
   public void setUndostack( UndoStack undostack )
   {
-    // use provided stack or create new empty one
+    // prevent switching histories after any caller could have retained or used the original stack
+    if ( m_undostack != null || ( this instanceof TableView view && view.isDisposed() ) )
+      throw new IllegalStateException( "UndoStack is already set or the view is disposed" );
+
     m_undostack = undostack == null ? new UndoStack() : undostack;
   }
 
   /***************************************** getUndoStack ****************************************/
   /**
-   * Returns the undo stack for this table view.
-   * Creates a new stack if one doesn't exist.
+   * Returns the view's undo stack. For a view still awaiting a stack, the first call
+   * creates a private stack and completes undo setup.
    *
    * @return the undo stack
    */
   public UndoStack getUndoStack()
   {
-    // create undo stack if not yet initialised
+    // give a standalone view its own history on first use
     if ( m_undostack == null )
       m_undostack = new UndoStack();
+
     return m_undostack;
   }
 

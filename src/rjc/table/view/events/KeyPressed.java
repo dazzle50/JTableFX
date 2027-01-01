@@ -41,71 +41,84 @@ public class KeyPressed implements EventHandler<KeyEvent>
   @Override
   public void handle( KeyEvent event )
   {
-    // user has pressed a keyboard key
-    event.consume();
+    // handle table commands and let unused key presses reach the containing application
     m_view = (TableView) event.getSource();
     m_shift = event.isShiftDown();
     m_ctrl = event.isControlDown();
     m_alt = event.isAltDown();
     m_view.getStatus().clear();
 
-    // handle arrow, page, home, end, insert, delete, F2 & F5 keys
+    // handle navigation, editing and function keys
     if ( !m_alt )
       switch ( event.getCode() )
       {
         case RIGHT: // right -> arrow key
         case KP_RIGHT:
+          event.consume();
           moveRight();
           return;
 
         case LEFT: // left <- arrow key
         case KP_LEFT:
+          event.consume();
           moveLeft();
           return;
 
         case DOWN: // down arrow key
         case KP_DOWN:
+          event.consume();
           moveDown();
           return;
 
         case UP: // up arrow key
         case KP_UP:
+          event.consume();
           moveUp();
           return;
 
         case PAGE_DOWN: // page down key
+          event.consume();
           pageDown();
           return;
 
         case PAGE_UP: // page up key
+          event.consume();
           pageUp();
           return;
 
         case HOME: // home key - navigate to left-most visible column
+          event.consume();
           moveHome();
           return;
 
         case END: // end key - navigate to right-most visible column
+          event.consume();
           moveEnd();
           return;
 
         case DELETE: // delete key - delete selected cells content
+          event.consume();
           Content.delete( m_view );
           return;
 
-        case INSERT: // insert key - insert row or column
-          // Content.insert( m_view );
+        case TAB:
+        case ENTER:
+          // keep focus in the table so KeyTyped can move between cells
+          event.consume();
           return;
 
         case F2: // F2 key - open cell editor with current focus cell contents
+          event.consume();
           m_view.openEditor( m_view.getFocusCell().getData() );
           return;
 
         case F5: // F5 key - redraw table
+          event.consume();
           m_view.redraw();
           return;
 
         case F12: // F12 key - breakpoint
+          event.consume();
           Utils.trace( "Breakpoint" );
           return;
 
@@ -118,45 +131,35 @@ public class KeyPressed implements EventHandler<KeyEvent>
       switch ( event.getCode() )
       {
         case A: // select whole table (Ctrl-A)
+          event.consume();
           m_view.getSelection().selectAll();
           return;
 
-        case X: // cut cells contents (Ctrl-X)
-          // Content.cut( m_view );
-          return;
-
-        case C: // copy cells contents (Ctrl-C)
-          // Content.copy( m_view );
-          return;
-
-        case V: // paste cells contents (Ctrl-V)
-          // Content.paste( m_view );
-          return;
-
-        case D: // fill-down cells contents (Ctrl-D)
-          // Content.fillDown( m_view );
-          return;
-
         case Z: // undo command (Ctrl-Z)
+          event.consume();
           m_view.getUndoStack().undo();
           return;
 
         case Y: // redo command (Ctrl-Y)
+          event.consume();
           m_view.getUndoStack().redo();
           return;
 
         case MINUS: // zoom out (Ctrl-minus)
         case SUBTRACT:
+          event.consume();
           Zoom.setZoom( m_view, m_view.getZoom().get() / Math.pow( 2.0, 1.0 / 16.0 ) );
           return;
 
         case EQUALS: // zoom in (Ctrl-plus)
         case ADD:
+          event.consume();
           Zoom.setZoom( m_view, m_view.getZoom().get() * Math.pow( 2.0, 1.0 / 16.0 ) );
           return;
 
         case DIGIT0: // reset zoom 1:1 (Ctrl-0)
         case NUMPAD0:
+          event.consume();
           Zoom.setZoom( m_view, 1.0 );
           return;
 

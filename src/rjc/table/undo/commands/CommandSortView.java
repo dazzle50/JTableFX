@@ -42,16 +42,14 @@ import rjc.table.view.axis.TableAxis;
  * @see TableView
  * @see TableAxis
  */
-public class CommandSortView implements IUndoCommand
+public class CommandSortView extends AbstractViewCommand
 {
-  private final TableView m_view;          // table view
-  private final TableAxis m_axis;          // axis being reordered
-  private final int[]     m_oldOrder;      // data-indices order before sort
-  private final int[]     m_newOrder;      // data-indices order after sort
-  private final int       m_sortDataIndex; // data index of the column or row used as sort key
-  private final SortType  m_sortType;      // sort direction
-  private SortType        m_previousSort;  // map value present before last redo(); NOTSORTED = absent
-  private String          m_text;          // lazily constructed description for undo/redo UI
+  private final int[]    m_oldOrder;      // data-indices order before sort
+  private final int[]    m_newOrder;      // data-indices order after sort
+  private final int      m_sortDataIndex; // data index of the column or row used as sort key
+  private final SortType m_sortType;      // sort direction
+  private SortType       m_previousSort;  // map value present before last redo(); NOTSORTED = absent
+  private final String   m_text;          // captured description for undo/redo UI
 
   /**************************************** constructor ******************************************/
   /**
@@ -70,16 +68,24 @@ public class CommandSortView implements IUndoCommand
   public CommandSortView( TableView view, TableAxis axis, int[] beforeViewOrder, int[] afterDataOrder,
       int sortDataIndex, SortType sortType )
   {
-    // convert view order to data order for before-sort snapshot
+    // keep the sort target weak while capturing the two index orders
+    super( view, axis );
     m_oldOrder = new int[beforeViewOrder.length];
     for ( int i = 0; i < beforeViewOrder.length; i++ )
       m_oldOrder[i] = axis.getDataIndex( beforeViewOrder[i] );
 
     m_newOrder = afterDataOrder;
-    m_axis = axis;
-    m_view = view;
     m_sortDataIndex = sortDataIndex;
     m_sortType = sortType;
+
+    // capture header text before the view or the sort key can disappear
+    boolean sortedByColumn = !isColumnAxis();
+    Object header = sortedByColumn ? view.getData().getValue( sortDataIndex, TableData.HEADER )
+        : view.getData().getValue( TableData.HEADER, sortDataIndex );
+    boolean ascending = sortType == SortType.ASCENDING;
+    String arrow = sortedByColumn ? ( ascending ? "▲" : "▼" ) : ( ascending ? "◀" : "▶" );
+    String label = header == null ? Integer.toString( sortDataIndex ) : header.toString();
+    m_text = withViewLabel( "Sorted " + ( sortedByColumn ? "column " : "row " ) + label + " " + arrow );
     redo();
   }
 
@@ -89,17 +95,16 @@ public class CommandSortView implements IUndoCommand
    * Captures the pre-existing map value so {@link #undo()} can restore it exactly.
    */
   @Override
-  public void redo()
+  protected void redo( TableView view )
   {
-    var map = m_axis == m_view.getRowsAxis() ? Sort.columnSort : Sort.rowSort;
-
-    // snapshot whatever is in the map before overwriting (NOTSORTED signals absent)
-    m_previousSort = map.get( m_view, m_sortDataIndex, SortType.NOTSORTED );
+    // capture the previous indicator before updating the live view's sort order
+    var map = isColumnAxis() ? Sort.rowSort : Sort.columnSort;
+    m_previousSort = map.get( view, m_sortDataIndex, SortType.NOTSORTED );
 
     // apply the post-sorted index mapping and record sort state
-    m_axis.setMapping( m_newOrder );
-    map.put( m_view, m_sortDataIndex, m_sortType );
-    m_view.redraw();
+    getAxis( view ).setMapping( m_newOrder );
+    map.put( view, m_sortDataIndex, m_sortType );
+    view.redraw();
   }
 
   /********************************************** undo ********************************************/
@@ -108,50 +113,31 @@ public class CommandSortView implements IUndoCommand
    * If no sort state existed before this command, the map entry is removed entirely.
    */
   @Override
-  public void undo()
+  protected void undo( TableView view )
   {
-    var map = m_axis == m_view.getRowsAxis() ? Sort.columnSort : Sort.rowSort;
-
     // restore the before-sort index mapping and restore previous map state
-    m_axis.setMapping( m_oldOrder );
+    var map = isColumnAxis() ? Sort.rowSort : Sort.columnSort;
+    getAxis( view ).setMapping( m_oldOrder );
     if ( m_previousSort == SortType.NOTSORTED )
-      map.remove( m_view, m_sortDataIndex );
+      map.remove( view, m_sortDataIndex );
     else
-      map.put( m_view, m_sortDataIndex, m_previousSort );
-    m_view.redraw();
+      map.put( view, m_sortDataIndex, m_previousSort );
+    view.redraw();
   }
 
   /********************************************* text *********************************************/
   /**
    * Returns a description of this command for undo/redo UI.
    * <p>
-   * Lazily constructs the description from the sort-key header and direction arrow.
-   * Prepends the view ID when one is set. Arrow convention: column sorts use
-   * {@code ↓} for ascending, row sorts use {@code ↑}.
+   * Uses the captured sort-key header and view ID. Ascending column sorts use {@code ▲},
+   * and ascending row sorts use {@code ◀}.
    *
    * @return command description
    */
   @Override
   public String text()
   {
-    if ( m_text == null )
-    {
-      // determine whether the sort key is a column (rows axis sorted) or row (columns axis sorted)
-      boolean sortedByColumn = m_axis == m_view.getRowsAxis();
-
-      // retrieve header label for the sort-key column or row
-      String header = sortedByColumn ? m_view.getData().getValue( m_sortDataIndex, TableData.HEADER ).toString()
-          : m_view.getData().getValue( TableData.HEADER, m_sortDataIndex ).toString();
-
-      // arrow direction: column sorts use ↓ for ascending, row sorts use ↑ for ascending
-      boolean ascending = m_sortType == SortType.ASCENDING;
-      String arrow = sortedByColumn ? ( ascending ? "▲" : "▼" ) : ( ascending ? "◀" : "▶" );
-
-      m_text = "Sorted " + ( sortedByColumn ? "column " : "row " ) + header + " " + arrow;
-
-      if ( m_view.getId() != null )
-        m_text = m_view.getId() + " - " + m_text;
-    }
+    // return the saved description independently of the view and model
     return m_text;
   }
 

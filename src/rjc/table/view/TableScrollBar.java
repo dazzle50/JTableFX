@@ -41,6 +41,7 @@ public class TableScrollBar extends ScrollBar
   private int             m_scrollingTo;            // destination scroll-bar value for current animation
   private long            m_lastScrollNanos;        // last time scroll bar value changed
   private Animation       m_animation;              // currently active animation
+  private boolean         m_disposed;               // no more animations can start after disposal
 
   final public static int SIZE               = 18;  // pixels
   final public static int SCROLL_TO_DURATION = 100; // milliseconds
@@ -107,6 +108,10 @@ public class TableScrollBar extends ScrollBar
   /**************************************** scrollToValue ****************************************/
   public void scrollToValue( int newValue, int duration_ms )
   {
+    // ignore scroll requests queued before the view was retired
+    if ( m_disposed )
+      return;
+
     // ensure new value is valid
     newValue = Utils.clamp( newValue, (int) getMin(), (int) getMax() );
 
@@ -142,6 +147,14 @@ public class TableScrollBar extends ScrollBar
       finishAnimation();
       scrollToValue( newValue, TableScrollBar.SCROLL_TO_DURATION );
     } );
+  }
+
+  /******************************************* dispose *******************************************/
+  void dispose()
+  {
+    // stop any active animation and prevent deferred scrolls from restarting it
+    m_disposed = true;
+    stopAnimation();
   }
 
   /***************************************** scrollToEnd *****************************************/

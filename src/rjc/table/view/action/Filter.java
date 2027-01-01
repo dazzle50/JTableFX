@@ -18,15 +18,15 @@
 
 package rjc.table.view.action;
 
-import java.util.Locale;
-import java.util.function.Predicate;
-import java.util.regex.Pattern;
+import java.util.BitSet;
+import java.util.regex.PatternSyntaxException;
 
-import rjc.table.HashSetInt;
-import rjc.table.Utils;
+import rjc.table.data.TableData;
 import rjc.table.signal.ObservableStatus.Level;
-import rjc.table.undo.commands.CommandHideIndexes;
+import rjc.table.undo.commands.CommandClearFilter;
+import rjc.table.undo.commands.CommandFilter;
 import rjc.table.view.TableView;
+import rjc.table.view.axis.FilterCondition;
 import rjc.table.view.axis.TableAxis;
 
 /*************************************************************************************************/
@@ -35,15 +35,11 @@ import rjc.table.view.axis.TableAxis;
 
 /**
  * Provides text-based filtering for table-view columns and rows with undo support.
- * Tracks filter state per view using weak references and generates undo commands
- * for all filter operations. Only visible columns and rows are evaluated during filtering.
+ * Applying a condition checks visible items. Clearing conditions recalculates visibility
+ * using the remaining groups and the current cell values.
  */
 public class Filter
 {
-  // reference-counted filter state per view and data index; visible externally to avoid wrapper methods
-  public static final WeakFilterCount<TableView> columnFilterCount = new WeakFilterCount<>();
-  public static final WeakFilterCount<TableView> rowFilterCount    = new WeakFilterCount<>();
-
   /************************************* columnTextContains **************************************/
   /**
    * Filters rows by hiding those where the specified column's text does not contain the given text.
@@ -55,12 +51,9 @@ public class Filter
    */
   public static void columnTextContains( TableView view, int viewIndex, String text, boolean caseSensitive )
   {
-    // normalise search text once to avoid repeated toLowerCase() calls per cell
-    String searchText = caseSensitive ? text : text.toLowerCase( Locale.ROOT );
-    Predicate<String> predicate = caseSensitive ? valueText -> valueText.contains( searchText )
-        : valueText -> valueText.toLowerCase( Locale.ROOT ).contains( searchText );
-
-    filterAxis( view, view.getRowsAxis(), view.getColumnsAxis().getDataIndex( viewIndex ), predicate );
+    // apply the literal substring condition unless the submission is empty
+    if ( !text.isEmpty() )
+      apply( view, view.getColumnsAxis(), viewIndex, FilterCondition.contains( text, caseSensitive ) );
   }
 
   /************************************** columnTextStarts ***************************************/
@@ -74,12 +67,9 @@ public class Filter
    */
   public static void columnTextStarts( TableView view, int viewIndex, String text, boolean caseSensitive )
   {
-    // normalise search text once to avoid repeated toLowerCase() calls per cell
-    String searchText = caseSensitive ? text : text.toLowerCase( Locale.ROOT );
-    Predicate<String> predicate = caseSensitive ? valueText -> valueText.startsWith( searchText )
-        : valueText -> valueText.toLowerCase( Locale.ROOT ).startsWith( searchText );
-
-    filterAxis( view, view.getRowsAxis(), view.getColumnsAxis().getDataIndex( viewIndex ), predicate );
+    // apply the literal prefix condition unless the submission is empty
+    if ( !text.isEmpty() )
+      apply( view, view.getColumnsAxis(), viewIndex, FilterCondition.startsWith( text, caseSensitive ) );
   }
 
   /************************************** columnTextRegex ****************************************/
@@ -93,19 +83,8 @@ public class Filter
    */
   public static void columnTextRegex( TableView view, int viewIndex, String regex, boolean caseSensitive )
   {
-    // compile pattern once with appropriate flags
-    try
-    {
-      Pattern pattern = caseSensitive ? Pattern.compile( regex ) : Pattern.compile( regex, Pattern.CASE_INSENSITIVE );
-
-      filterAxis( view, view.getRowsAxis(), view.getColumnsAxis().getDataIndex( viewIndex ),
-          valueText -> pattern.matcher( valueText ).find() );
-    }
-    catch ( Exception exception )
-    {
-      Utils.trace( view, viewIndex, regex, caseSensitive, exception );
-      view.getStatus().update( Level.ERROR, "Invalid regex pattern: " + regex );
-    }
+    // compile the regex for this source header and apply it to the opposite axis
+    filterRegex( view, view.getColumnsAxis(), viewIndex, regex, caseSensitive );
   }
 
   /*************************************** rowTextContains ***************************************/
@@ -119,12 +98,9 @@ public class Filter
    */
   public static void rowTextContains( TableView view, int viewIndex, String text, boolean caseSensitive )
   {
-    // normalise search text once to avoid repeated toLowerCase() calls per cell
-    String searchText = caseSensitive ? text : text.toLowerCase( Locale.ROOT );
-    Predicate<String> predicate = caseSensitive ? valueText -> valueText.contains( searchText )
-        : valueText -> valueText.toLowerCase( Locale.ROOT ).contains( searchText );
-
-    filterAxis( view, view.getColumnsAxis(), view.getRowsAxis().getDataIndex( viewIndex ), predicate );
+    // apply the literal substring condition unless the submission is empty
+    if ( !text.isEmpty() )
+      apply( view, view.getRowsAxis(), viewIndex, FilterCondition.contains( text, caseSensitive ) );
   }
 
   /**************************************** rowTextStarts ****************************************/
@@ -138,12 +114,9 @@ public class Filter
    */
   public static void rowTextStarts( TableView view, int viewIndex, String text, boolean caseSensitive )
   {
-    // normalise search text once to avoid repeated toLowerCase() calls per cell
-    String searchText = caseSensitive ? text : text.toLowerCase( Locale.ROOT );
-    Predicate<String> predicate = caseSensitive ? valueText -> valueText.startsWith( searchText )
-        : valueText -> valueText.toLowerCase( Locale.ROOT ).startsWith( searchText );
-
-    filterAxis( view, view.getColumnsAxis(), view.getRowsAxis().getDataIndex( viewIndex ), predicate );
+    // apply the literal prefix condition unless the submission is empty
+    if ( !text.isEmpty() )
+      apply( view, view.getRowsAxis(), viewIndex, FilterCondition.startsWith( text, caseSensitive ) );
   }
 
   /**************************************** rowTextRegex *****************************************/
@@ -157,59 +130,162 @@ public class Filter
    */
   public static void rowTextRegex( TableView view, int viewIndex, String regex, boolean caseSensitive )
   {
-    // compile pattern once with appropriate flags
+    // compile the regex for this source header and apply it to the opposite axis
+    filterRegex( view, view.getRowsAxis(), viewIndex, regex, caseSensitive );
+  }
+
+  /***************************************** filterRegex *****************************************/
+  private static void filterRegex( TableView view, TableAxis source, int viewIndex, String regex,
+      boolean caseSensitive )
+  {
+    // reject invalid syntax before any model reads, criteria changes or history updates
+    if ( view.isDisposed() || regex.isEmpty() || source.getDataIndex( viewIndex ) < 0 )
+      return;
+
+    FilterCondition condition;
     try
     {
-      Pattern pattern = caseSensitive ? Pattern.compile( regex ) : Pattern.compile( regex, Pattern.CASE_INSENSITIVE );
-
-      filterAxis( view, view.getColumnsAxis(), view.getRowsAxis().getDataIndex( viewIndex ),
-          valueText -> pattern.matcher( valueText ).find() );
+      condition = FilterCondition.regex( regex, caseSensitive );
     }
-    catch ( Exception exception )
+    catch ( PatternSyntaxException exception )
     {
-      Utils.trace( view, viewIndex, regex, caseSensitive, exception );
-      view.getStatus().update( Level.ERROR, "Invalid regex pattern: " + regex );
+      var status = view.getStatus();
+      if ( status != null )
+        status.update( Level.ERROR, "Invalid regex pattern: " + regex );
+      return;
+    }
+
+    apply( view, source, viewIndex, condition );
+  }
+
+  /******************************************** apply ********************************************/
+  private static void apply( TableView view, TableAxis source, int viewIndex, FilterCondition condition )
+  {
+    // prepare visibility changes for currently visible candidates before applying the condition
+    int header = source.getDataIndex( viewIndex );
+    if ( view.isDisposed() || header < 0 )
+      return;
+
+    boolean filterRows = source == view.getColumnsAxis();
+    var target = filterRows ? view.getRowsAxis() : view.getColumnsAxis();
+    var data = view.getData();
+    var changes = new BitSet();
+    var evaluator = condition.forScan();
+    int checked = 0;
+
+    // an empty visible axis still receives a history entry for the new condition
+    int candidate = target.getFirstVisible();
+    while ( candidate >= 0 )
+    {
+      int dataIndex = target.getDataIndex( candidate );
+      if ( !evaluator.matches( cellValue( data, filterRows, header, dataIndex ) ) )
+        changes.set( dataIndex );
+      checked++;
+
+      int next = target.getNextVisible( candidate );
+      if ( next <= candidate )
+        break;
+      candidate = next;
+    }
+
+    var command = new CommandFilter( view, source, header, condition, changes );
+    if ( view.getUndoStack().push( command ) )
+    {
+      var status = view.getStatus();
+      if ( status != null )
+        status.update( Level.INFO, ( checked - changes.cardinality() ) + " of " + checked + " records found" );
     }
   }
 
-  /****************************************** filterAxis *****************************************/
-  private static void filterAxis( TableView view, TableAxis filterAxis, int filterDataIndex, Predicate<String> filter )
+  /*************************************** clearColumnFilter *************************************/
+  public static boolean clearColumnFilter( TableView view, int viewColumn )
   {
-    // collect indexes that don't match the filter predicate
-    var indexesToHide = new HashSetInt();
-    boolean isFilteringRows = filterAxis == view.getRowsAxis();
-    int valuesChecked = 0;
+    // remove the conditions on this column and recalculate row visibility
+    return clearHeader( view, view.getColumnsAxis(), viewColumn );
+  }
 
-    // iterate through all visible indexes to check for text match
-    int checkViewIndex = filterAxis.getFirstVisible();
-    int previousViewIndex;
+  /**************************************** clearRowFilter ***************************************/
+  public static boolean clearRowFilter( TableView view, int viewRow )
+  {
+    // remove the conditions on this row and recalculate column visibility
+    return clearHeader( view, view.getRowsAxis(), viewRow );
+  }
 
-    do
+  /************************************** clearColumnFilters *************************************/
+  public static boolean clearColumnFilters( TableView view )
+  {
+    // clear all column-header groups in one command
+    return clear( view, view.getColumnsAxis(), TableAxis.INVALID );
+  }
+
+  /**************************************** clearRowFilters **************************************/
+  public static boolean clearRowFilters( TableView view )
+  {
+    // clear all row-header groups in one command
+    return clear( view, view.getRowsAxis(), TableAxis.INVALID );
+  }
+
+  /**************************************** clearAllFilters **************************************/
+  public static boolean clearAllFilters( TableView view )
+  {
+    // clear both directions in one command
+    return clear( view, null, TableAxis.INVALID );
+  }
+
+  /****************************************** clearHeader ****************************************/
+  private static boolean clearHeader( TableView view, TableAxis source, int viewIndex )
+  {
+    // map the clicked header independently of the current selection
+    int header = source.getDataIndex( viewIndex );
+    return header >= 0 && clear( view, source, header );
+  }
+
+  /******************************************** clear ********************************************/
+  private static boolean clear( TableView view, TableAxis source, int header )
+  {
+    // prepare every affected direction before detaching either set of groups
+    if ( view.isDisposed() )
+      return false;
+
+    var columns = view.getColumnsAxis();
+    var rows = view.getRowsAxis();
+    var data = view.getData();
+    BitSet columnChanges = source == columns ? new BitSet()
+        : visibilityAfterClear( data, rows, columns, false, header );
+    BitSet rowChanges = source == rows ? new BitSet() : visibilityAfterClear( data, columns, rows, true, header );
+    return view.getUndoStack().push( new CommandClearFilter( view, source, header, columnChanges, rowChanges ) );
+  }
+
+  /************************************** visibilityAfterClear ***********************************/
+  private static BitSet visibilityAfterClear( TableData data, TableAxis source, TableAxis target, boolean filterRows,
+      int header )
+  {
+    // leave visibility alone unless the clear removes an active group in this direction
+    var changes = new BitSet();
+    boolean clearAll = header == TableAxis.INVALID;
+    if ( clearAll ? !source.hasFilters() : !source.hasFilter( header ) )
+      return changes;
+
+    // reuse the remaining group evaluators and one cell reader throughout this scan
+    var scan = !clearAll && source.hasOtherFilters( header )
+        ? source.prepareFilterScan( header, ( key, candidate ) -> cellValue( data, filterRows, key, candidate ) )
+        : null;
+    for ( int index = 0; index < target.getCount(); index++ )
     {
-      // get cell value based on whether filtering rows or columns
-      int checkDataIndex = filterAxis.getDataIndex( checkViewIndex );
-      Object cellValue = isFilteringRows ? view.getData().getValue( filterDataIndex, checkDataIndex )
-          : view.getData().getValue( checkDataIndex, filterDataIndex );
-      String cellText = cellValue == null ? "" : cellValue.toString();
-
-      // add index to hide set if filter test fails
-      if ( !filter.test( cellText ) )
-        indexesToHide.add( checkViewIndex );
-
-      // advance to next visible index
-      valuesChecked++;
-      previousViewIndex = checkViewIndex;
-      checkViewIndex = filterAxis.getNextVisible( checkViewIndex );
+      if ( target.isManuallyHidden( index ) )
+        continue;
+      boolean visible = scan == null || scan.test( index );
+      if ( visible != ( target.getNominalSize( index ) > 0 ) )
+        changes.set( index );
     }
-    while ( checkViewIndex != previousViewIndex );
+    return changes;
+  }
 
-    // update status with number of records found
-    int found = valuesChecked - indexesToHide.size();
-    view.getStatus().update( Level.INFO, found + " of " + valuesChecked + " records found" );
-
-    // execute hide command via undo stack
-    var hideCommand = new CommandHideIndexes( view, filterAxis, indexesToHide, filterDataIndex );
-    view.getUndoStack().push( hideCommand );
+  /****************************************** cellValue ******************************************/
+  private static Object cellValue( TableData data, boolean filterRows, int header, int candidate )
+  {
+    // source column headers test rows and source row headers test columns
+    return filterRows ? data.getValue( header, candidate ) : data.getValue( candidate, header );
   }
 
 }

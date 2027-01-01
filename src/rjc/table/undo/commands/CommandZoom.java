@@ -18,25 +18,23 @@
 
 package rjc.table.undo.commands;
 
-import rjc.table.undo.IUndoCommand;
 import rjc.table.view.TableView;
 
 /*************************************************************************************************/
 /*************************** UndoCommand for table view zoom in or out ***************************/
 /*************************************************************************************************/
 
-public class CommandZoom implements IUndoCommand
+public class CommandZoom extends AbstractViewCommand
 {
-  private TableView m_view;    // table view
-  private double    m_oldZoom; // old zoom setting
-  private double    m_newZoom; // new zoom setting
-  private String    m_text;    // text describing command
+  private final double m_oldZoom; // old zoom setting
+  private double       m_newZoom; // new zoom setting
+  private String       m_text;    // text describing command
 
   /**************************************** constructor ******************************************/
   public CommandZoom( TableView view, double oldZoom, double newZoom )
   {
     // prepare zoom command
-    m_view = view;
+    super( view );
     m_oldZoom = oldZoom;
     m_newZoom = newZoom;
   }
@@ -55,37 +53,37 @@ public class CommandZoom implements IUndoCommand
   /******************************************* getView *******************************************/
   public TableView getView()
   {
-    // return table view
-    return m_view;
+    // a zoom command can merge only while its target view is live
+    return getLiveView();
   }
 
   /******************************************* redo **********************************************/
   @Override
-  public void redo()
+  protected void redo( TableView view )
   {
-    // action command
-    m_view.getZoom().set( m_newZoom );
+    // apply the new zoom to the live view
+    view.getZoom().set( m_newZoom );
   }
 
   /******************************************* undo **********************************************/
   @Override
-  public void undo()
+  protected void undo( TableView view )
   {
-    // revert command
-    m_view.getZoom().set( m_oldZoom );
+    // restore the zoom saved before the first application
+    view.getZoom().set( m_oldZoom );
   }
 
   /******************************************* text **********************************************/
   @Override
   public String text()
   {
-    // command description
+    // use the captured view label and rebuild the text after a merge
     if ( m_text == null )
     {
-      if ( m_view.getId() == null )
+      if ( getViewId() == null )
         m_text = "Zoom " + Math.round( m_newZoom * 100 ) + "%";
       else
-        m_text = m_view.getId() + " zoom " + Math.round( m_newZoom * 100 ) + "%";
+        m_text = getViewId() + " zoom " + Math.round( m_newZoom * 100 ) + "%";
     }
 
     return m_text;

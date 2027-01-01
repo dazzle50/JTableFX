@@ -30,26 +30,25 @@ public class Zoom
   /***************************************** setZoom ******************************************/
   public static void setZoom( TableView view, double newZoom )
   {
-    // do nothing if zoom would not change
-    if ( view.getZoom().get() == newZoom )
+    // only change the zoom of a live view
+    if ( view.isDisposed() || view.getZoom().get() == newZoom )
       return;
 
     // check if can merge with previous undo command
     var command = view.getUndoStack().getUndoCommand();
 
-    if ( command instanceof CommandZoom zc )
-      if ( zc.getView() == view )
-      {
-        // merge with previous zoom command
-        zc.setZoom( newZoom );
-        zc.redo();
-        view.getUndoStack().commandMerged();
-        return;
-      }
+    if ( command instanceof CommandZoom zc && zc.getView() == view )
+    {
+      // merge with previous zoom command on the same view
+      zc.setZoom( newZoom );
+      zc.redo();
+      view.getUndoStack().commandMerged();
+      return;
+    }
 
     // cannot merge so create new command for zoom change
     CommandZoom zc = new CommandZoom( view, view.getZoom().get(), newZoom );
-    view.getUndoStack().push( zc );
     zc.redo();
+    view.getUndoStack().push( zc );
   }
 }

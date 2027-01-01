@@ -19,7 +19,6 @@
 package rjc.table.undo.commands;
 
 import java.util.HashMap;
-import java.util.Map;
 
 import rjc.table.HashSetInt;
 import rjc.table.Utils;
@@ -31,30 +30,29 @@ import rjc.table.view.axis.TableAxis;
 /******************* UndoCommand for resizing columns widths or rows heights *********************/
 /*************************************************************************************************/
 
-public class CommandResize implements ICommandResize
+public class CommandResize extends AbstractViewCommand implements ICommandResize
 {
-  private TableView               m_view;     // table view
-  private TableAxis               m_axis;     // columns or rows being resized
-  private HashMap<Integer, Short> m_oldSizes; // data-index to old size map
-  private int                     m_newSize;  // new size
-  private String                  m_text;     // text describing command
+  private final HashMap<Integer, Short> m_oldSizes; // data-index to old size map
+  private int                           m_newSize;  // new size
+  private final String                  m_text;     // text describing command
 
   /**************************************** constructor ******************************************/
   public CommandResize( TableView view, TableAxis axis, HashSetInt viewIndexes )
   {
     // prepare resize command
-    m_view = view;
-    m_axis = axis;
+    super( view, axis );
 
     // populate map of data indexes being resized to their old sizes
     m_oldSizes = new HashMap<>();
     HashSetInt.IntIterator iter = viewIndexes.iterator();
     while ( iter.hasNext() )
     {
-      int dataIndex = m_axis.getDataIndex( iter.next() );
-      short size = m_axis.getNominalSize( dataIndex );
+      int dataIndex = axis.getDataIndex( iter.next() );
+      short size = axis.getNominalSize( dataIndex );
       m_oldSizes.put( dataIndex, size );
     }
+    int count = m_oldSizes.size();
+    m_text = withViewLabel( "Resized " + count + ( isColumnAxis() ? " column" : " row" ) + ( count == 1 ? "" : "s" ) );
   }
 
   /***************************************** setNewSize ******************************************/
@@ -67,41 +65,30 @@ public class CommandResize implements ICommandResize
 
   /******************************************* redo **********************************************/
   @Override
-  public void redo()
+  protected void redo( TableView view )
   {
-    // action command
+    // resize the saved items on the live view's axis
+    TableAxis axis = getAxis( view );
     for ( Integer index : m_oldSizes.keySet() )
-      m_axis.setNominalSize( index, m_newSize );
+      axis.setNominalSize( index, m_newSize );
 
-    m_view.redraw();
+    view.redraw();
   }
 
   /******************************************* undo **********************************************/
   @Override
-  public void undo()
+  protected void undo( TableView view )
   {
-    // revert command - restore old size
-    for ( Map.Entry<Integer, Short> entry : m_oldSizes.entrySet() )
-      m_axis.setNominalSize( entry.getKey(), entry.getValue() );
-
-    m_view.redraw();
+    // restore saved magnitudes and default markers without changing visibility
+    getAxis( view ).restoreNominalSizes( m_oldSizes );
+    view.redraw();
   }
 
   /******************************************* text **********************************************/
   @Override
   public String text()
   {
-    // command description
-    if ( m_text == null )
-    {
-      m_text = "Resized " + m_oldSizes.size();
-      m_text += m_axis == m_view.getColumnsAxis() ? " column" : " row";
-      m_text += m_oldSizes.size() > 1 ? "s" : "";
-
-      if ( m_view.getId() != null )
-        m_text = m_view.getId() + " - " + m_text;
-    }
-
+    // return the saved description independently of the view
     return m_text;
   }
 

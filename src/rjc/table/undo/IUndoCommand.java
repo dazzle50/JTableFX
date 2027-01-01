@@ -68,4 +68,12 @@ public interface IUndoCommand
   {
     return true;
   }
+
+  /**
+   * Returns true if command is no longer valid and should be removed from undo-stack
+   */
+  default public boolean isObsolete()
+  {
+    return false;
+  }
 }

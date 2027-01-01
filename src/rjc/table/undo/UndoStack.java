@@ -19,6 +19,7 @@
 package rjc.table.undo;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 
 import rjc.table.Utils;
 import rjc.table.signal.ISignal;
@@ -125,17 +126,17 @@ public class UndoStack implements ISignal
   /**
    * Adds an already-executed command to the history.
    * <p>
-   * Invalid commands are ignored. On success, any redo branch is discarded, the command becomes
-   * the most recent executed command, and listeners are notified.
+   * Invalid and obsolete commands are ignored. On success, any redo branch is discarded, the
+   * command becomes the most recent executed command, and listeners are notified.
    *
    * @param command valid, already-executed command to record
-   * @return {@code true} if the command was added; {@code false} if it was invalid
+   * @return {@code true} if the command was added; {@code false} if it was invalid or obsolete
    * @throws NullPointerException if {@code command} is {@code null}
    */
   public boolean push( IUndoCommand command )
   {
-    // if command not valid, then return false and don't push on stack
-    if ( !command.isValid() )
+    // reject commands that would not add a replayable operation
+    if ( command.isObsolete() || !command.isValid() )
       return false;
 
     // remove any commands from stack that haven't been actioned (i.e. above index)
@@ -155,6 +156,44 @@ public class UndoStack implements ISignal
 
     // return true command was successfully added to stack
     return true;
+  }
+
+  /*************************************** removeObsolete ****************************************/
+  public void removeObsolete()
+  {
+    // identify obsolete commands before changing history, since a custom command may throw
+    int size = m_stack.size();
+    BitSet obsolete = null;
+    int index = m_index;
+    int cleanIndex = m_cleanIndex;
+    for ( int read = 0; read < size; read++ )
+    {
+      if ( !m_stack.get( read ).isObsolete() )
+        continue;
+      if ( obsolete == null )
+        obsolete = new BitSet( size );
+      obsolete.set( read );
+
+      // positions are boundaries, so a removal at the position itself does not shift it
+      if ( read < m_index )
+        index--;
+      if ( read < m_cleanIndex )
+        cleanIndex--;
+    }
+
+    if ( obsolete == null )
+      return;
+
+    // compact surviving entries in order without invoking undo or redo
+    int write = obsolete.nextSetBit( 0 );
+    for ( int read = obsolete.nextClearBit( write ); read < size; read = obsolete.nextClearBit( read + 1 ) )
+      m_stack.set( write++, m_stack.get( read ) );
+
+    // clear stale references and publish both adjusted positions together
+    m_stack.subList( write, size ).clear();
+    m_index = index;
+    m_cleanIndex = cleanIndex;
+    signal();
   }
 
   /**************************************** commandMerged ****************************************/

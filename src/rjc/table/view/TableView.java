@@ -18,10 +18,16 @@
 
 package rjc.table.view;
 
+import java.lang.ref.WeakReference;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Consumer;
 
 import javafx.application.Platform;
+import javafx.beans.value.ChangeListener;
+import javafx.beans.value.ObservableValue;
+import javafx.geometry.Orientation;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.ContextMenu;
@@ -30,11 +36,16 @@ import javafx.scene.input.MouseButton;
 import rjc.table.Utils;
 import rjc.table.data.TableData;
 import rjc.table.data.TableData.DataChange;
+import rjc.table.signal.IListener;
+import rjc.table.signal.ISignal;
 import rjc.table.signal.ObservablePosition;
+import rjc.table.signal.ObservableStatus;
 import rjc.table.signal.ObservableStatus.Level;
 import rjc.table.undo.IUndoCommand;
+import rjc.table.undo.UndoStack;
 import rjc.table.view.axis.TableAxis;
 import rjc.table.view.cell.CellDrawer;
+import rjc.table.view.cursor.AbstractCursor;
 import rjc.table.view.cursor.Cursors;
 import rjc.table.view.cursor.ITableViewCursor;
 import rjc.table.view.cursor.RowReorderCursor;
@@ -137,7 +148,8 @@ import rjc.table.view.events.KeyTyped;
  * 
  * <pre>{@code
  * TableData data = new MyTableData();
- * TableView view = new TableView( data, "myTable" );
+ * UndoStack undoStack = new UndoStack();
+ * TableView view = new TableView( data, "myTable", undoStack );
  * 
  * // Add to scene
  * Scene scene = new Scene( view, 800, 600 );
@@ -180,27 +192,62 @@ public class TableView extends TableViewComponents
     }
   }
 
-  private TableData                     m_data;               // data-model for table size and contents
-  TableContextMenuBuilder               m_contextMenuBuilder; // per-view builder retained through reset
-  private final TableContextMenuHandler m_contextMenuHandler; // menu targeting and popup lifetime
-  private ITableViewCursor              m_primaryCursor;      // active primary gesture cursor
-  private RowDropHandler                m_rowDropHandler;     // optional application handler for row drops
-  private boolean                       m_ignoreContextMenu;  // suppress popup during primary gesture
-  private long                          m_selectRevision;     // latest select-cell or menu revision
-  private long                          m_selectionRevision;  // latest explicit selection revision
+  private static final Object                         BUSY_CURSOR_OWNER = new Object();      // scene property for the current wait cursor owner
+  private static final List<WeakReference<TableView>> m_views           = new ArrayList<>(); // registered views on the FX thread
+
+  private final List<Runnable>                        m_removeListeners = new ArrayList<>(); // detach actions for this view
+  private boolean                                     m_disposed;                            // permanently retired view
+  private TableData                                   m_data;                                // data-model for table size and contents
+  TableContextMenuBuilder                             m_contextMenuBuilder;                  // per-view context menu builder
+  private final TableContextMenuHandler               m_contextMenuHandler;                  // menu targeting and popup lifetime
+  private Object                                      m_busyOperation;                       // token of this view's active busy operation
+  private ObservableStatus                            m_busyStatus;                          // status where this operation started
+  private Scene                                       m_busyScene;                           // scene whose cursor was set to busy by this view
+  private ITableViewCursor                            m_primaryCursor;                       // active primary gesture cursor
+  private RowDropHandler                              m_rowDropHandler;                      // optional application handler for row drops
+  private boolean                                     m_ignoreContextMenu;                   // suppress popup during primary gesture
+  private long                                        m_selectRevision;                      // latest select-cell or menu revision
+  private long                                        m_selectionRevision;                   // latest explicit selection revision
 
   /**************************************** constructor ******************************************/
   /**
-   * Constructs a view bound to the supplied data model and assigns its node identifier. Assembles
-   * components, then installs data, mouse and other event handling through the corresponding
-   * overridable setup methods. Those overrides run before subclass construction has completed.
-   * 
+   * Constructs a view bound to the supplied data model with a private undo stack by default.
+   * Call {@link #setUndostack(UndoStack)} during setup to supply a shared stack before any
+   * code calls {@link #getUndoStack()}.
+   *
    * @param data the table data model containing size and content information
    * @param name the identifier name for this table view
    * @throws NullPointerException if data is null
    */
   public TableView( TableData data, String name )
   {
+    // leave the stack available for setup until it is first requested
+    this( data, name, null, false );
+  }
+
+  /**************************************** constructor ******************************************/
+  /**
+   * Constructs a view bound to the supplied data model and assigns its node identifier. Assembles
+   * components, then installs data, mouse and other event handling through the corresponding
+   * overridable setup methods. Those overrides run before subclass construction has completed.
+   *
+   * @param data      the table data model containing size and content information
+   * @param name      the identifier name for this table view
+   * @param undoStack the application-supplied undo stack, shared by views of the same data
+   * @throws NullPointerException if data or undoStack is null
+   */
+  public TableView( TableData data, String name, UndoStack undoStack )
+  {
+    // require the application's stack before running any view setup
+    this( data, name, undoStack, true );
+  }
+
+  /**************************************** constructor ******************************************/
+  private TableView( TableData data, String name, UndoStack undoStack, boolean requireUndoStack )
+  {
+    // bind any supplied stack before overridable setup can access it
+    super( requireUndoStack ? Objects.requireNonNull( undoStack, "UndoStack must not be null" ) : undoStack );
+
     // validate data parameter is not null
     if ( data == null )
       throw new NullPointerException( "TableData must not be null" );
@@ -213,6 +260,116 @@ public class TableView extends TableViewComponents
     addDataListeners();
     addMouseHandlers();
     addEventHandlers();
+
+    // register after the view has assembled its axes and installed its handlers
+    m_views.removeIf( reference -> reference.get() == null );
+    m_views.add( new WeakReference<>( this ) );
+  }
+
+  /**************************************** getAxesForData ***************************************/
+  public static List<TableAxis> getAxesForData( TableData data, Orientation orientation )
+  {
+    // take a fresh snapshot of registered axes for this model on the JavaFX thread
+    var axes = new ArrayList<TableAxis>();
+    var entries = m_views.iterator();
+    while ( entries.hasNext() )
+    {
+      TableView view = entries.next().get();
+      if ( view == null )
+        entries.remove();
+      else if ( view.m_data == data )
+        axes.add( orientation == Orientation.HORIZONTAL ? view.getColumnsAxis() : view.getRowsAxis() );
+    }
+    return axes;
+  }
+
+  /***************************************** isDisposed ******************************************/
+  public final boolean isDisposed()
+  {
+    // expose retirement to queued work that can outlive its registration
+    return m_disposed;
+  }
+
+  /******************************************* dispose *******************************************/
+  // permanently retire the view on the JavaFX thread between commands, outside signal delivery
+  public final void dispose()
+  {
+    // mark retirement before closing an editor or popup whose callbacks may re-enter this view
+    if ( m_disposed )
+      return;
+    if ( !Platform.isFxApplicationThread() )
+      throw new IllegalStateException( "Dispose the table view on the JavaFX application thread" );
+
+    m_disposed = true;
+    m_views.removeIf( reference ->
+    {
+      TableView view = reference.get();
+      return view == null || view == this;
+    } );
+
+    try
+    {
+      AbstractCellEditor.endEditing( this );
+    }
+    finally
+    {
+      // detach only this view's subscriptions, including both axes' count and zoom subscriptions
+      m_removeListeners.forEach( Runnable::run );
+      m_removeListeners.clear();
+      getColumnsAxis().dispose();
+      getRowsAxis().dispose();
+      getHorizontalScrollBar().dispose();
+      getVerticalScrollBar().dispose();
+      finishBusyState( m_busyOperation, Level.INFO, null );
+
+      // release the popup and gesture before clearing input handlers
+      m_contextMenuHandler.hideContextMenu();
+      cancelRowDrop();
+      AbstractCursor.releaseView( this );
+      m_primaryCursor = null;
+      getCanvas().getOverlay().setOnMouseMoved( null );
+      getCanvas().getOverlay().setOnMouseExited( null );
+      setOnMousePressed( null );
+      setOnMouseDragged( null );
+      setOnMouseReleased( null );
+      setOnMouseClicked( null );
+      setOnContextMenuRequested( null );
+      setOnScroll( null );
+      setOnKeyPressed( null );
+      setOnKeyTyped( null );
+
+      // retire only obsolete commands from the shared history after detaching the view
+      getUndoStack().removeObsolete();
+    }
+  }
+
+  /******************************************* listen ********************************************/
+  protected final void listen( ISignal source, IListener listener )
+  {
+    // retain the exact subscription so subclasses can tie listeners to this view's lifetime
+    source.addListener( listener );
+    m_removeListeners.add( () -> source.removeListener( listener ) );
+  }
+
+  /***************************************** listenLater *****************************************/
+  private void listenLater( ISignal source, IListener listener )
+  {
+    // guard callbacks already queued before this subscription is removed
+    IListener guarded = ( sender, msg ) ->
+    {
+      if ( !m_disposed )
+        listener.slot( sender, msg );
+    };
+    source.addLaterListener( guarded );
+    m_removeListeners.add( () -> source.removeListener( guarded ) );
+  }
+
+  /******************************************* listen ********************************************/
+  private <T> void listen( ObservableValue<T> source, ChangeListener<? super T> listener )
+  {
+    // keep the source and listener together, including derived observable properties
+    source.addListener( listener );
+    m_removeListeners.add( () -> source.removeListener( listener ) );
   }
 
   /*************************************** setRowDropHandler *************************************/
@@ -247,7 +404,7 @@ public class TableView extends TableViewComponents
     int oldWidth = getPixelWidth();
     int oldHeight = getPixelHeight();
     super.resize( width, height );
-    if ( oldWidth != getPixelWidth() || oldHeight != getPixelHeight() )
+    if ( !m_disposed && ( oldWidth != getPixelWidth() || oldHeight != getPixelHeight() ) )
       updateLayout();
   }
 
@@ -260,7 +417,7 @@ public class TableView extends TableViewComponents
   protected void addDataListeners()
   {
     // react to data-model signals; convert data indices to view indices
-    getData().addListener( ( _, msg ) ->
+    listen( getData(), ( _, msg ) ->
     {
       if ( msg[0] instanceof DataChange change )
         switch ( change )
@@ -287,8 +444,8 @@ public class TableView extends TableViewComponents
     } );
 
     // react to structural changes (column/row count)
-    getData().columnCountProperty().addListener( ( _, _ ) -> tableModified() );
-    getData().rowCountProperty().addListener( ( _, _ ) ->
+    listen( getData().columnCountProperty(), ( _, _ ) -> tableModified() );
+    listen( getData().rowCountProperty(), ( _, _ ) ->
     {
       cancelRowDrop();
       tableModified();
@@ -457,41 +614,42 @@ public class TableView extends TableViewComponents
   protected void addEventHandlers()
   {
     // cancel if the view changes scenes or its scene changes windows
-    sceneProperty().addListener( ( _, _, _ ) -> cancelRowDrop() );
-    sceneProperty().flatMap( Scene::windowProperty ).addListener( ( _, _, _ ) -> cancelRowDrop() );
+    listen( sceneProperty(), ( _, _, _ ) -> cancelRowDrop() );
+    listen( sceneProperty().flatMap( Scene::windowProperty ), ( _, _, _ ) -> cancelRowDrop() );
 
     // react to losing & gaining focus and visibility
-    focusedProperty().addListener( ( property, oldFocus, newFocus ) -> redraw() );
-    visibleProperty().addListener( ( property, oldVisibility, newVisibility ) ->
+    listen( focusedProperty(), ( property, oldFocus, newFocus ) -> redraw() );
+    listen( visibleProperty(), ( property, oldVisibility, newVisibility ) ->
     {
       // clear status and update layout when visibility changes
-      getStatus().clear();
+      if ( getStatus() != null )
+        getStatus().clear();
       updateLayout();
       redraw();
     } );
 
     // CSS and child layout determine scrollbar thickness, including after the first table resize
-    getVerticalScrollBar().widthProperty().addListener( ( property, oldWidth, newWidth ) -> updateLayout() );
-    getHorizontalScrollBar().heightProperty().addListener( ( property, oldHeight, newHeight ) -> updateLayout() );
+    listen( getVerticalScrollBar().widthProperty(), ( property, oldWidth, newWidth ) -> updateLayout() );
+    listen( getHorizontalScrollBar().heightProperty(), ( property, oldHeight, newHeight ) -> updateLayout() );
 
     // defer axis-driven layout until both axes have invalidated their zoom caches
-    getColumnsAxis().getTotalPixelsProperty().addLaterListener( ( sender, msg ) -> updateLayout() );
-    getRowsAxis().getTotalPixelsProperty().addLaterListener( ( sender, msg ) -> updateLayout() );
+    listenLater( getColumnsAxis().getTotalPixelsProperty(), ( sender, msg ) -> updateLayout() );
+    listenLater( getRowsAxis().getTotalPixelsProperty(), ( sender, msg ) -> updateLayout() );
 
     // react to scroll bar position value changes
-    getHorizontalScrollBar().valueProperty().addListener( ( property, oldValue, newValue ) -> tableModified() );
-    getVerticalScrollBar().valueProperty().addListener( ( property, oldValue, newValue ) -> tableModified() );
+    listen( getHorizontalScrollBar().valueProperty(), ( property, oldValue, newValue ) -> tableModified() );
+    listen( getVerticalScrollBar().valueProperty(), ( property, oldValue, newValue ) -> tableModified() );
 
     // react to select-cell position and changes to cell selections
-    getSelection().addListener( ( sender, msg ) -> m_selectionRevision++ );
-    getSelectCell().addListener( ( sender, msg ) ->
+    listen( getSelection(), ( sender, msg ) -> m_selectionRevision++ );
+    listen( getSelectCell(), ( sender, msg ) ->
     {
       long selectRevision = ++m_selectRevision;
       long selectionRevision = m_selectionRevision;
       Platform.runLater( () ->
       {
         // a synchronous menu selection or later command must not be overwritten by an old notification
-        if ( selectRevision != m_selectRevision || selectionRevision != m_selectionRevision )
+        if ( m_disposed || selectRevision != m_selectRevision || selectionRevision != m_selectionRevision )
           return;
         getSelection().update();
 
@@ -500,7 +658,7 @@ public class TableView extends TableViewComponents
           scrollTo( getSelectCell() );
       } );
     } );
-    getSelection().addLaterListener( ( sender, msg ) ->
+    listenLater( getSelection(), ( sender, msg ) ->
     {
       // redraw headers and overlay to reflect new selection state
       getCanvas().redrawColumn( TableAxis.HEADER );
@@ -509,7 +667,7 @@ public class TableView extends TableViewComponents
     } );
 
     // react to mouse cell-position as might be used for selecting
-    getMouseCell().addListener( ( sender, msg ) ->
+    listen( getMouseCell(), ( sender, msg ) ->
     {
       // notify cursor to check if selection position should be updated
       if ( m_primaryCursor != null )
@@ -517,7 +675,7 @@ public class TableView extends TableViewComponents
     } );
 
     // react to zoom values changes
-    getZoom().addListener( ( sender, msg ) -> tableModified() );
+    listen( getZoom(), ( sender, msg ) -> tableModified() );
 
     // react to keyboard events
     setOnKeyPressed( new KeyPressed() );
@@ -560,7 +718,9 @@ public class TableView extends TableViewComponents
    */
   private void tableModified()
   {
-    // redraw entire view to reflect modifications
+    // ignore changes while this view is being retired
+    if ( m_disposed )
+      return;
     redraw();
 
     // revalidate mouse cell position in case it's now invalid
@@ -574,8 +734,8 @@ public class TableView extends TableViewComponents
       return;
 
     // notify cursor that table has been modified
-    if ( getCursor() instanceof ITableViewCursor cursor )
-      cursor.tableModified();
+    if ( m_primaryCursor != null )
+      m_primaryCursor.tableModified();
   }
 
   /******************************************* redraw ********************************************/
@@ -644,6 +804,10 @@ public class TableView extends TableViewComponents
    */
   public void openEditor( Object value )
   {
+    // a retired view cannot open another editor
+    if ( m_disposed )
+      return;
+
     // create cell drawer for focus cell position
     var cell = getCellDrawer();
     cell.setIndex( this, getFocusCell().getColumn(), getFocusCell().getRow() );
@@ -700,6 +864,10 @@ public class TableView extends TableViewComponents
    */
   public void openContextMenu( ContextMenuEvent event )
   {
+    // a retired view cannot open a new popup
+    if ( m_disposed )
+      return;
+
     boolean keyboard = event.isKeyboardTrigger();
     if ( event.getTarget() instanceof Node node && AbstractCellEditor.isEditorNode( node ) )
       return;
@@ -789,25 +957,98 @@ public class TableView extends TableViewComponents
    * When entering busy state, this node's own cursor is cleared ({@code null}) so the
    * scene-level wait cursor takes visual precedence. On exit, the scene cursor is set to its
    * default and {@link #getMouseCell()} schedules a hover-cursor refresh using stored coordinates.
-   * Requires an attached scene and a status object assigned to the view.
    *
    * @param busy    {@code true} to enter busy state; {@code false} to leave it
    * @param message the status message to display, or null for no message
    */
   public void setBusyState( boolean busy, String message )
   {
-    // set busy state of the scene containing this table-view
+    // allow synchronous callers to start and finish their current busy state
     if ( busy )
+      beginBusyState( message );
+    else if ( m_busyOperation != null )
+      finishBusyState( m_busyOperation, Level.INFO, message );
+    else if ( !m_disposed )
     {
-      setCursor( null );
-      getScene().setCursor( Cursors.WAIT );
-      getStatus().update( Level.BUSY, message );
-    }
-    else
-    {
-      getScene().setCursor( Cursors.DEFAULT );
       getMouseCell().revalidateCursor();
-      getStatus().update( Level.INFO, message );
+      if ( getStatus() != null )
+        getStatus().update( Level.INFO, message );
+    }
+  }
+
+  /**************************************** beginBusyState ***************************************/
+  public final Object beginBusyState( String message )
+  {
+    // capture the cursor and status owners so asynchronous completion can be matched
+    if ( m_disposed )
+      throw new IllegalStateException( "Cannot start a busy operation on a disposed view" );
+
+    var previousStatus = m_busyStatus;
+    var previousOperation = m_busyOperation;
+    var previousScene = m_busyScene;
+    var scene = getScene();
+    var status = getStatus();
+    var operation = new Object();
+    m_busyOperation = operation;
+    m_busyStatus = status;
+    m_busyScene = scene;
+
+    // publish ownership before changing properties whose listeners can start another operation
+    if ( previousScene != scene )
+      clearBusyCursor( previousScene, previousOperation );
+    if ( previousStatus != null && previousStatus != status )
+      previousStatus.endBusy( previousOperation, Level.INFO, null );
+
+    if ( isBusyOperation( operation ) )
+      setCursor( null );
+    if ( scene != null && isBusyOperation( operation ) )
+    {
+      scene.getProperties().put( BUSY_CURSOR_OWNER, operation );
+      if ( isBusyOperation( operation ) )
+        scene.setCursor( Cursors.WAIT );
+    }
+    if ( status != null && isBusyOperation( operation ) )
+      status.beginBusy( operation, message );
+    return operation;
+  }
+
+  /*************************************** isBusyOperation ***************************************/
+  public final boolean isBusyOperation( Object operation )
+  {
+    // only the most recent operation for this view may deliver results
+    return operation != null && m_busyOperation == operation && !m_disposed;
+  }
+
+  /*************************************** finishBusyState ***************************************/
+  public final void finishBusyState( Object operation, Level severity, String message )
+  {
+    // finish only the matching operation, including when disposal cancels it
+    if ( operation == null || m_busyOperation != operation )
+      return;
+
+    // clear the saved state before publishing changes that can start another operation
+    var scene = m_busyScene;
+    var status = m_busyStatus;
+    m_busyScene = null;
+    m_busyStatus = null;
+    m_busyOperation = null;
+
+    clearBusyCursor( scene, operation );
+    if ( status != null )
+      status.endBusy( operation, severity, message );
+    if ( !m_disposed && m_busyOperation == null )
+      getMouseCell().revalidateCursor();
+  }
+
+  /**************************************** clearBusyCursor **************************************/
+  private static void clearBusyCursor( Scene scene, Object operation )
+  {
+    // restore the scene cursor only if no listener has claimed it for another operation
+    if ( scene != null && operation != null && scene.getProperties().get( BUSY_CURSOR_OWNER ) == operation )
+    {
+      scene.getProperties().remove( BUSY_CURSOR_OWNER );
+      if ( scene.getProperties().get( BUSY_CURSOR_OWNER ) == null && scene.getCursor() == Cursors.WAIT )
+        scene.setCursor( Cursors.DEFAULT );
     }
   }
 

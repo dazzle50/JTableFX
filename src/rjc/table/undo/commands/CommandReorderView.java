@@ -42,13 +42,12 @@ import rjc.table.view.cursor.AbstractReorderCursor;
  * @see TableAxis
  * @see CommandReorderData
  */
-public class CommandReorderView implements IUndoCommand
+public class CommandReorderView extends AbstractViewCommand
 {
-  private TableView  m_view;        // table view
-  private TableAxis  m_axis;        // axis being reordered
-  private HashSetInt m_viewIndexes; // view-indices being moved
-  private int        m_insertIndex; // insert position (view index)
-  private String     m_text;        // text describing command
+  private final HashSetInt m_viewIndexes; // view-indices being moved
+  private final int        m_insertIndex; // insert position (view index)
+  private final boolean    m_changed;     // whether the initial move changed the mapping
+  private final String     m_text;        // text describing command
 
   /**************************************** constructor ******************************************/
   /**
@@ -65,16 +64,20 @@ public class CommandReorderView implements IUndoCommand
   public CommandReorderView( TableView view, TableAxis axis, HashSetInt viewIndexes, int targetViewIndex )
   {
     // prepare reorder command
-    m_view = view;
-    m_axis = axis;
+    super( view, axis );
     m_viewIndexes = viewIndexes;
     m_insertIndex = targetViewIndex;
 
-    // test if reorder changes mapping, if not make command invalid
-    var hash = m_axis.getIndexMappingHash();
-    redo();
-    if ( hash == m_axis.getIndexMappingHash() )
-      m_view = null;
+    // record whether the initial move changes the mapping independently of target lifetime
+    var hash = axis.getIndexMappingHash();
+    if ( !view.isDisposed() )
+    {
+      axis.reorderView( m_viewIndexes, m_insertIndex );
+      view.redraw();
+    }
+    m_changed = hash != axis.getIndexMappingHash();
+    int count = m_viewIndexes.size();
+    m_text = withViewLabel( "Moved " + count + ( isColumnAxis() ? " column" : " row" ) + ( count == 1 ? "" : "s" ) );
   }
 
   /******************************************* redo **********************************************/
@@ -82,11 +85,13 @@ public class CommandReorderView implements IUndoCommand
    * Executes the reordering operation by updating axis mapping.
    */
   @Override
-  public void redo()
+  protected void redo( TableView view )
   {
-    // action command and redraw view
-    m_axis.reorderView( m_viewIndexes, m_insertIndex );
-    m_view.redraw();
+    // replay a move that changed the original mapping
+    if ( !m_changed )
+      return;
+    getAxis( view ).reorderView( m_viewIndexes, m_insertIndex );
+    view.redraw();
   }
 
   /******************************************* undo **********************************************/
@@ -97,9 +102,12 @@ public class CommandReorderView implements IUndoCommand
    * dynamically as each item returns to its original location.
    */
   @Override
-  public void undo()
+  protected void undo( TableView view )
   {
-    // revert command
+    // reverse a move that changed the original mapping
+    if ( !m_changed )
+      return;
+    TableAxis axis = getAxis( view );
     int countBeforeMoves = AbstractReorderCursor.countBefore( m_viewIndexes, m_insertIndex );
     int countAfterMoves = m_viewIndexes.size() - countBeforeMoves;
 
@@ -113,41 +121,33 @@ public class CommandReorderView implements IUndoCommand
       {
         singleIndexSet.clear();
         singleIndexSet.add( m_insertIndex - countBeforeMoves );
-        m_axis.reorderView( singleIndexSet, originalViewPos );
+        axis.reorderView( singleIndexSet, originalViewPos );
         countBeforeMoves--;
       }
       else
       {
         singleIndexSet.clear();
         singleIndexSet.add( m_insertIndex );
-        m_axis.reorderView( singleIndexSet, originalViewPos + countAfterMoves );
+        axis.reorderView( singleIndexSet, originalViewPos + countAfterMoves );
         countAfterMoves--;
       }
 
     // redraw table in this view only
-    m_view.redraw();
+    view.redraw();
   }
 
   /******************************************* text **********************************************/
   /**
    * Returns a description of this command for undo/redo UI.
    * <p>
-   * Lazily constructs description including view ID if available.
+   * Includes the view ID captured when the move was made, if available.
    * 
    * @return command description
    */
   @Override
   public String text()
   {
-    // command description
-    if ( m_text == null )
-    {
-      m_text = "Moved " + m_viewIndexes.size() + ( m_axis == m_view.getColumnsAxis() ? " column" : " row" )
-          + ( m_viewIndexes.size() > 1 ? "s" : "" );
-
-      if ( m_view.getId() != null )
-        m_text = m_view.getId() + " - " + m_text;
-    }
+    // return the saved description independently of the view
     return m_text;
   }
 
@@ -163,8 +163,8 @@ public class CommandReorderView implements IUndoCommand
   @Override
   public boolean isValid()
   {
-    // command is valid only if reorder results in difference (via hashcode)
-    return m_view != null;
+    // validate the move separately from whether the view still exists
+    return m_changed;
   }
 
 }
